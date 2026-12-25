@@ -28,7 +28,7 @@ What hangs below counts as weight. The balance board (KennyG1990/vs-horizons-hul
 Real: the ropes, the load while it hangs or moves. Not real: the hook closing, knots, a load that stands on the ground.
 
 ## The guide
-[The loadie's guide](../loadmaster.md) explains it to players and goes into the handbook together with the ring.
+[The rigging manual](../rigging-manual.md) teaches it in the handbook.
 
 ## Checks
 - [ ] A crate with its weight on one side hangs crooked on four equal ropes, and level when the ropes there are shorter by what the guide says.
