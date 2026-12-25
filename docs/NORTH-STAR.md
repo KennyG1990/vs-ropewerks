@@ -25,6 +25,6 @@ Real Ropes and Horizons & Hulls never need each other. When both are there they 
 - [Winch and anchor](specs/rope-2-winch-anchor.md): a drum, a chain and a weight
 - [Lifting](specs/rope-3-lifting.md): ring, hook, baskets, several ropes on one load
 
-For players: [the loadie's guide](loadmaster.md), how to hang a load under a ship.
+For players: [the rigging manual](rigging-manual.md) in the handbook, true to the real craft.
 
 How ropes behave is described with the physics: [Ropes](https://github.com/KennyG1990/vs-atlas-core/blob/hull-physics/docs/design/ropes.md).
