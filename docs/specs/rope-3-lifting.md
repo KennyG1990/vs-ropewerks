@@ -28,7 +28,13 @@ What hangs below counts as weight. The balance board (KennyG1990/vs-horizons-hul
 ## Real or not
 Real: the ropes, the load while it hangs or moves. Not real: the hook closing, knots, a load that stands on the ground.
 
+## The guide
+Ken learned this as a helicopter underslung operator. [The loadie's guide](../loadmaster.md) explains it to players and goes into the handbook together with the ring.
+
 ## Checks
+- [ ] A crate with its weight on one side hangs crooked on four equal ropes, and level when the ropes there are shorter by what the guide says.
+- [ ] A light, large crate begins to swing at a speed that the check finds, and calms down when she slows by a tenth.
+- [ ] How fast a ship rises when 5 t come off, with and without letting air out first.
 - [ ] A basket of 20 blocks with a chest and a sheep on four ropes: up, 200 blocks away, down, everything still in it.
 - [ ] One rope of 4 t under 6 t parts, two hold. Two of unequal length: the short one parts first.
 - [ ] Ropes cut one after another: the basket tips to the side where the rope is missing.
