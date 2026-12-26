@@ -32,6 +32,8 @@ Everything you see here was recorded in the running game. No strings attached. W
 
 ## Drop a drawbridge in ten minutes
 
+![A drawbridge half way down, a windmill on its winch](docs/media/bridge.png)
+
 Never played Vintage Story? You do not need to. This gets you from nothing to a working drawbridge.
 
 ### 1. Get the game
@@ -48,7 +50,7 @@ Buy and install **Vintage Story** from [vintagestory.at](https://www.vintagestor
 
 Take the **Harbour** and **Horizons & Hulls** as well. Main menu, **Singleplayer**, **Create New World**. Playstyle **Creative Building**, world name **Harbour**, **Create World**.
 
-You stand on a stone quay. On the left, as you look out over the water, is a gate with a windmill on top. Go up the steps, then up the ladder to the winch.
+You stand on a stone quay. On the left, as you look out over the water, is a gate with a windmill beside it. Go up the steps, then up the ladder behind the gate to the winch. On a ladder you simply keep walking: hold `W`.
 
 - **Right-click the winch.** The mill winds the chain in and the bridge comes up. When it is up, the winch locks by itself.
 - **`Shift` and right-click.** It comes down again, slowly.
