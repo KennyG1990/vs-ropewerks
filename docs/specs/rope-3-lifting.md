@@ -3,6 +3,7 @@ id: ROPE-3
 title: Lifting things with a ring, a hook and a basket, and several ropes on one load
 ---
 
+Requested on 2026-12-25: "I want to be able to like airlift items [...] we can like add a fucking animal to our ship or something, and we can hook onto it [...] or like little baskets. [...] people could just make a basket out of boxes or out of blocks that already exist in the game, and then they can just like tie ropes [...] using multiple ropes to overcome each individual rope's weakness."
 
 ## Today
 - A rope ties to any block and holds there. The block itself never comes along: to the world it is rock.
