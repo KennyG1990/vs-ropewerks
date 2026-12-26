@@ -1,0 +1,200 @@
+[
+ {
+  "ingredientPattern": "SAS,SSS,SAS",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "S": {
+    "type": "item",
+    "code": "game:stick"
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "ladder-reed"
+   },
+   "B": {
+    "type": "item",
+    "code": "ladder-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "ladder-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-reed",
+   "quantity": 2
+  }
+ },
+ {
+  "ingredientPattern": "SAS,SSS,SAS",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "S": {
+    "type": "item",
+    "code": "game:stick"
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "ladder-leather"
+   },
+   "B": {
+    "type": "item",
+    "code": "ladder-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "ladder-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-leather",
+   "quantity": 2
+  }
+ },
+ {
+  "ingredientPattern": "SAS,SSS,SAS",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "S": {
+    "type": "item",
+    "code": "game:stick"
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "ladder-flax"
+   },
+   "B": {
+    "type": "item",
+    "code": "ladder-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "ladder-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "ladder-flax",
+   "quantity": 2
+  }
+ }
+]

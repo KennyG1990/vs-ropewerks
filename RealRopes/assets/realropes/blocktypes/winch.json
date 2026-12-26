@@ -1,0 +1,33 @@
+{
+	code: "winch",
+	class: "RealRopes.Winch",
+	entityClass: "RealRopes.Winch",
+	variantgroups: [ { code: "side", loadFromProperties: "abstract/horizontalorientation" } ],
+	behaviors: [ { name: "HorizontalOrientable" } ],
+	entityBehaviors: [ { name: "RealRopes.WinchPower" } ],
+	creativeinventory: { "general": ["*-north"], "mechanics": ["*-north"], "realropes": ["*-north"] },
+	blockmaterial: "Wood",
+	resistance: 3,
+	replaceable: 160,
+	maxstacksize: 4,
+	lightAbsorption: 0,
+	sidesolid: { all: false }, sideopaque: { all: false }, sideao: { all: false },
+	shapeByType: {
+		"*-north": { base: "realropes:block/winch", rotateY: 0 },
+		"*-east": { base: "realropes:block/winch", rotateY: 270 },
+		"*-south": { base: "realropes:block/winch", rotateY: 180 },
+		"*-west": { base: "realropes:block/winch", rotateY: 90 }
+	},
+	shapeInventory: { base: "realropes:block/winch-whole" },
+	textures: { "wood": { base: "game:block/wood/debarked/oak" }, "plank": { base: "game:block/wood/planks/oak1" }, "iron": { base: "game:block/metal/sheet/iron1" } },
+	collisionSelectionBoxesByType: {
+		"*-north": [ { x1: 0.06, y1: 0, z1: 0.2, x2: 0.94, y2: 0.86, z2: 0.8 } ],
+		"*-south": [ { x1: 0.06, y1: 0, z1: 0.2, x2: 0.94, y2: 0.86, z2: 0.8 } ],
+		"*": [ { x1: 0.2, y1: 0, z1: 0.06, x2: 0.8, y2: 0.86, z2: 0.94 } ]
+	},
+	attributes: { atlasMass: 90, handbook: { groupBy: ["winch-*"] } },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.55 },
+	tpHandTransform: { translation: { x: -1, y: -0.7, z: -0.9 }, rotation: { x: 1, y: 82, z: 1 }, scale: 0.5 },
+	sounds: { place: "game:block/planks", walk: "game:walk/wood", break: "game:block/planks", hit: "game:block/planks" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}

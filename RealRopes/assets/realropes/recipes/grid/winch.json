@@ -1,0 +1,41 @@
+[
+ {
+  "ingredientPattern": "PNP,PAP,SHS",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "P": {
+    "type": "item",
+    "code": "game:plank-*",
+    "quantity": 2
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*",
+    "quantity": 2
+   },
+   "A": {
+    "type": "block",
+    "code": "game:woodenaxle-ud"
+   },
+   "S": {
+    "type": "item",
+    "code": "game:stick",
+    "quantity": 2
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "winch-north",
+   "quantity": 1
+  }
+ }
+]

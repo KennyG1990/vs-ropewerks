@@ -1,0 +1,31 @@
+[
+ {
+  "ingredientPattern": "NHN,LLL",
+  "width": 3,
+  "height": 2,
+  "ingredients": {
+   "L": {
+    "type": "block",
+    "code": "game:log-placed-*-ud"
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*",
+    "quantity": 2
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "hinge-north",
+   "quantity": 2
+  }
+ }
+]
