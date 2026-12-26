@@ -231,6 +231,8 @@ namespace RopeWerks
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
                     if (!m.EndB && !OnWinch(r)) Atlas.TurnRope(id);
                     slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r)); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, id.ToString("N")); slot.MarkDirty();
+                    // From a winch on release comes as much rope as it takes to reach the hand. Only a short end hangs out of it, and it would be torn away again at once.
+                    if (OnWinch(r) && WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 }) { double reach = r.PointAt(r.Length).DistanceTo(Atlas.PosInWorld(by.Entity).XYZ.Add(0, 1.1, 0)) + .4; if (reach > r.Length) Atlas.SetRopeLength(id, Math.Min(reach, r.Full), r.Full); }
                     Atlas.TieRope(id, !OnWinch(r), RopeEnd.InHand(by.Entity.EntityId));
                     break;
                 case RopeAct.HaulIn or RopeAct.LetOut:

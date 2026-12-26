@@ -104,6 +104,13 @@ namespace RopeWerks
             }
         }
 
+        /// <summary>The winch that a rope runs on, ashore or aboard. Null when it runs on none.</summary>
+        public static WinchEntity Of(ICoreAPI api, IAtlasPhysicsApi atlas, IRope r)
+        {
+            if (r?.Note != Mark || r.B.Cell is not { } c) return null;
+            var pos = r.B.Tie == RopeTie.World ? c : r.B.Tie == RopeTie.Body ? atlas.LivePos(r.B.BodyId, c.X, c.Y, c.Z) : null; return pos == null ? null : api.World.BlockAccessor.GetBlockEntity(pos) as WinchEntity;
+        }
+
         bool Mine(IRope r)
         {
             if (r.Note != Mark || r.B.Cell == null) return false;
