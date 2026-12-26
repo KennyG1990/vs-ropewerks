@@ -35,3 +35,7 @@ Ropes, chains and rope ladders for Vintage Story that have weight and tension. T
 - `RopeWerks` is the mod.
 - `tools/make_assets.py` draws the textures and writes the recipes.
 - Checks that need a ship live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/main/tests): server parts `ra` to `rk`, `wn`, `wr` and `wa`, player parts `ropes` and `rappel`.
+
+## Licence
+
+Copyright (c) 2026 Moshine. All rights reserved. Free to use, to run on servers and to build on. Not to be uploaded again or copied from without my agreement. The whole text: [LICENSE](LICENSE).
