@@ -1,0 +1,220 @@
+using System;
+using System.Linq;
+using System.Text;
+using AtlasCore.Api;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+using Vintagestory.API.Datastructures;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+using Vintagestory.GameContent.Mechanics;
+
+namespace RealRopes
+{
+    /// <summary>
+    /// A drum with a brake and a crank, for the ground or a deck. The rope that is out is real. What is on the drum is a number and a picture.
+    /// A click takes the brake off or puts it on, holding winds in, Shift and holding pays out slowly, Ctrl and a click takes the coil off.
+    /// With a shaft at its end a click lets the shaft wind it in, and Shift and a click takes the brake off.
+    /// </summary>
+    public sealed class BlockWinch : BlockMPBase
+    {
+        public override bool HasMechPowerConnectorAt(IWorldAccessor world, BlockPos pos, BlockFacing face, BlockMPBase forBlock) => face.Axis == WinchPower.End(world.BlockAccessor.GetBlock(pos) is BlockWinch b ? b : this).Axis;
+        public override void DidConnectAt(IWorldAccessor world, BlockPos pos, BlockFacing face) { }
+        public override bool TryPlaceBlock(IWorldAccessor world, IPlayer by, ItemStack stack, BlockSelection sel, ref string failure)
+        {
+            if (!base.TryPlaceBlock(world, by, stack, sel, ref failure)) return false;
+            if (world.BlockAccessor.GetBlock(sel.Position) is BlockWinch placed) { placed.tryConnect(world, by, sel.Position, WinchPower.End(placed)); placed.tryConnect(world, by, sel.Position, WinchPower.End(placed).Opposite); }
+            return true;
+        }
+
+        /// <summary>A click shorter than this works the brake. Held longer, it cranks.</summary>
+        const float Tap = .3f;
+
+        static WinchEntity Of(IWorldAccessor world, BlockSelection sel) => sel == null ? null : world.BlockAccessor.GetBlockEntity(sel.Position) as WinchEntity;
+
+        public override bool OnBlockInteractStart(IWorldAccessor world, IPlayer by, BlockSelection sel)
+        {
+            if (Of(world, sel) is not { } winch || !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return false;
+            var slot = by.InventoryManager.ActiveHotbarSlot; winch.Done = false;
+            if (slot?.Itemstack?.Collectible is ItemCoil coil && ItemCoil.RopeOf(slot.Itemstack) == null) { if (world.Side == EnumAppSide.Server) winch.PutOn((IServerPlayer)by, slot, coil); winch.Done = true; return true; }
+            if (by.Entity.Controls.CtrlKey) { if (world.Side == EnumAppSide.Server) winch.TakeOff((IServerPlayer)by); winch.Done = true; return true; }
+            return true;
+        }
+
+        public override bool OnBlockInteractStep(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel)
+        {
+            if (Of(world, sel) is not { } winch) return false;
+            if (seconds > Tap && world.Side == EnumAppSide.Server && !winch.Done) winch.Hold((IServerPlayer)by, by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
+            return true;
+        }
+
+        public override void OnBlockInteractStop(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel)
+        {
+            if (Of(world, sel) is not { } winch || world.Side != EnumAppSide.Server) return;
+            if (seconds <= Tap && !winch.Done) winch.Lever(by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
+            winch.LetGo();
+        }
+
+        public override bool OnBlockInteractCancel(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel, EnumItemUseCancelReason why) { Of(world, sel)?.LetGo(); return true; }
+
+        public override WorldInteraction[] GetPlacedBlockInteractionHelp(IWorldAccessor world, BlockSelection sel, IPlayer by)
+        {
+            WorldInteraction Say(string what, string key = null) => new() { ActionLangCode = "realropes:winch-" + what, MouseButton = EnumMouseButton.Right, HotKeyCode = key };
+            if (Of(world, sel) is not { } winch || winch.Rope == null) return new[] { Say("help-put") };
+            return winch.Power is { Joined: true } ? new[] { Say("help-shaft"), Say("help-free", "shift"), Say("help-wind"), Say("help-slow", "shift"), Say("help-take", "ctrl") } : new[] { Say("help-brake"), Say("help-wind"), Say("help-slow", "shift"), Say("help-take", "ctrl") };
+        }
+    }
+
+    public sealed class WinchEntity : BlockEntity
+    {
+        /// <summary>On the rope's note: it runs on a winch, so its end B never leaves it.</summary>
+        public const string Mark = "winch";
+        /// <summary>What the brake holds before it slips, and what a loose drum still rubs, in newtons.</summary>
+        public const double BrakeHolds = 6 * 9810, Loose = 60;
+        /// <summary>One person at the crank: how hard, how fast without a load, and how much of both together.</summary>
+        public const double Crank = 1.1 * 9810, CrankSpeed = .9, CrankPower = 700, Slow = 1.2;
+
+        public bool Braked { get; private set; } = true;
+        /// <summary>The shaft winds it in, for as long as it is left to.</summary>
+        public bool Winding { get; private set; }
+        public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
+        /// <summary>This press has done its work already: a coil went on or came off.</summary>
+        public bool Done;
+        IAtlasPhysicsApi atlas; Guid id; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
+
+        /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
+        public IRope Rope
+        {
+            get
+            {
+                if (atlas == null) return null;
+                if (id != default && atlas.GetRope(id) is { } r && Mine(r)) return r;
+                id = default; foreach (var o in atlas.Ropes) if (Mine(o)) { id = o.Id; return o; }
+                return null;
+            }
+        }
+
+        bool Mine(IRope r)
+        {
+            if (r.Note != Mark || r.B.Cell == null) return false;
+            if (atlas.TryFindAboard(Pos, out var body, out var cell)) return r.B.Tie == RopeTie.Body && r.B.BodyId == body.Id && r.B.Cell.X == cell.X && r.B.Cell.Y == cell.Y && r.B.Cell.Z == cell.Z;
+            return r.B.Tie == RopeTie.World && r.B.Cell.Equals(Pos);
+        }
+
+        public override void Initialize(ICoreAPI api)
+        {
+            base.Initialize(api);
+            atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
+            if (api is ICoreServerAPI) RegisterGameTickListener(Turn, 100);
+            else if (api is ICoreClientAPI capi) view = new WinchView(capi, this);
+        }
+
+        Vec3i Front => (BlockFacing.FromCode(Block?.Variant["side"]) ?? BlockFacing.NORTH).Normali;
+
+        // ------------------------------------------------------------ what hands do
+
+        public void PutOn(IServerPlayer by, ItemSlot slot, ItemCoil coil)
+        {
+            if (coil.Ladder) { Tell(by, "winch-no-ladder"); return; }
+            if (Rope != null) { Tell(by, "winch-full"); return; }
+            // It leaves the drum at its rim, clear of the frame.
+            double full = ItemCoil.LengthOf(slot.Itemstack); var f = Front; var at = new Vec3d(.5 + f.X * .38, .56, .5 + f.Z * .38); RopeEnd end; Vec3d from, to;
+            if (atlas.TryFindAboard(Pos, out var body, out var c)) { var l = new Vec3d(c.X + at.X, c.Y + at.Y, c.Z + at.Z); end = RopeEnd.ToBody(body.Id, l, c.Copy()); from = body.LocalToWorld(l); to = body.LocalToWorld(l.AddCopy(f.X * .6, -.2, f.Z * .6)); }
+            else { from = new Vec3d(Pos.X + at.X, Pos.Y + at.Y, Pos.Z + at.Z); end = RopeEnd.ToWorld(from, Pos.Copy()); to = from.AddCopy(f.X * .6, -.2, f.Z * .6); }
+            var made = atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.Loose(), end, Math.Min(.7, full), full, new[] { to, from });
+            if (made == null) return;
+            made.Note = Mark; id = made.Id; Braked = true; slot.Itemstack = null; slot.MarkDirty(); MarkDirty(); Turn(0);
+        }
+
+        public void TakeOff(IServerPlayer by)
+        {
+            if (Rope is not { } r) return;
+            if (r.A.Tie != RopeTie.Loose) { Tell(by, "winch-tied"); return; }
+            if (r.Tension > RopeSystem.Untie) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
+            if (Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil coil) return;
+            var stack = coil.Roll(r.Full, coil.StrandsOf(r)); atlas.RemoveRope(r.Id); id = default;
+            if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
+            Braked = true; MarkDirty();
+        }
+
+        /// <summary>A click: whatever it does, it stops. When it stands still, it starts: by the shaft if there is one, otherwise the rope runs free.</summary>
+        public void Lever(bool free)
+        {
+            if (!Braked || Winding || free || Power is not { Joined: true }) { Brake(!Braked || Winding); return; }
+            if (Rope is not { } r) return;
+            Winding = true; Braked = false; MarkDirty(); Sound("effect/woodswitch"); Turn(0);
+        }
+
+        public void Brake(bool on)
+        {
+            if (Rope == null) return;
+            Winding = false; Braked = on; MarkDirty(); Sound(on ? "effect/latch" : "effect/woodswitch"); Turn(0);
+        }
+
+        public void Hold(IServerPlayer by, bool payOut)
+        {
+            if (Rope is not { } r || Winding) return;
+            if (Power is { Through: true }) { if (Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-no-crank"); } return; }
+            if (!payOut && r.Tension > Crank && Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
+            (heldUntil, paying) = (Api.World.ElapsedMilliseconds + 250, payOut); Turn(0);
+        }
+        public void LetGo() { if (heldUntil == 0) return; heldUntil = 0; Braked = true; MarkDirty(); Turn(0); }
+
+        // ------------------------------------------------------------ what the drum does
+
+        /// <summary>What hangs on the rope pulls it off a loose drum. The rope's own weight alone does not, or a chain would run out to its end behind whatever it lets down, and no brake could catch that again.</summary>
+        RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was) => Loose + r.Spec.KgPerBlock * 9.81 * 1.1 * 4 * Math.Ceiling(r.Length / 4) is var rub && was != null && Math.Abs(was.Holds - rub) < 1e-6 ? was : new() { Holds = rub };
+        static readonly RopeDrive stopped = new() { Holds = BrakeHolds }, caught = new() { Holds = BrakeHolds, OutAtMost = 0 }, slow = new() { Holds = Loose, OutAtMost = Slow }, wound = new() { Holds = Loose, OutAtMost = 0, Pulls = Crank, InAtMost = CrankSpeed, Power = CrankPower };
+
+        void Turn(float dt)
+        {
+            if (Rope is not { } r) { if (Power != null) Power.Pull = 0; return; }
+            if (Winding)
+            {
+                // All of it in: the brake goes on by itself. Without a shaft it does so too, or the load would run away.
+                if (Power is not { Joined: true } p || r.Length < .75) { if (Power != null) Power.Pull = 0; Brake(true); return; }
+                // The shaft says how fast, and the load says how fast the shaft can turn. When it is too much the shaft stands still, and the pawl holds what has come in.
+                // It never pulls harder than the brake will have to hold afterwards.
+                p.Pull = r.Tension; atlas.DriveRope(r.Id, p.Turns < .1 ? caught : new RopeDrive { Holds = Loose, OutAtMost = 0, Pulls = BrakeHolds, InAtMost = p.Reels }); Creak(r); return;
+            }
+            if (Power != null) Power.Pull = 0;
+            bool held = heldUntil > Api.World.ElapsedMilliseconds; if (heldUntil != 0 && !held) { heldUntil = 0; Braked = true; MarkDirty(); }
+            atlas.DriveRope(r.Id, held ? paying ? slow : wound : Braked ? stopped : free = Free(r, free));
+            Creak(r);
+        }
+        void Creak(IRope r) { if (Math.Abs(r.Length - lastOut) > .45) { lastOut = r.Length; Sound("effect/woodswitch", 12); } }
+
+        void Sound(string name, float range = 16)
+        {
+            var at = atlas.TryFindAboard(Pos, out var body, out var c) ? body.LocalToWorld(new Vec3d(c.X + .5, c.Y + .5, c.Z + .5)) : Pos.ToVec3d().Add(.5, .5, .5);
+            Api.World.PlaySoundAt(new AssetLocation("game:sounds/" + name), at.X, at.Y, at.Z, null, true, range, .6f);
+        }
+
+        void Tell(IServerPlayer p, string what, params object[] with) => p.SendIngameError("realropes-" + what, Lang.GetL(p.LanguageCode, "realropes:" + what, with));
+
+        /// <summary>The block is broken: a coil that nobody holds on to falls out, a rope that is tied elsewhere hangs there with all that was on the drum.</summary>
+        public override void OnBlockBroken(IPlayer by = null)
+        {
+            if (Api?.Side == EnumAppSide.Server && Rope is { } r)
+            {
+                if (r.A.Tie == RopeTie.Loose && Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is ItemCoil coil) { var at = r.PointAt(r.Length); Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r)), at.Add(0, .3, 0)); atlas.RemoveRope(r.Id); }
+                else { r.Note = ""; atlas.DriveRope(r.Id, null); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
+            }
+            base.OnBlockBroken(by);
+        }
+
+        public override void GetBlockInfo(IPlayer forPlayer, StringBuilder dsc)
+        {
+            if (Rope is not { } r) { dsc.AppendLine(Lang.Get("realropes:winch-empty")); return; }
+            string name = Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is { } i ? Lang.GetMatching(i.Code.Domain + ":item-" + i.Code.Path) : r.Spec.Kind;
+            dsc.AppendLine(Lang.Get("realropes:winch-info", name, r.Length.ToString("0.#"), r.Full.ToString("0.#"))); if (Winding && Power != null) dsc.AppendLine(Lang.Get("realropes:winch-winding", Power.Turns.ToString("0"), (Power.Turns < .5 ? 0 : Power.Reels).ToString("0.0#"))); else dsc.AppendLine(Lang.Get(Braked ? "realropes:winch-braked" : "realropes:winch-loose"));
+            if (!Winding && Power is { Joined: true } s) dsc.AppendLine(Lang.Get("realropes:winch-shaft", s.Turns.ToString("0"))); dsc.AppendLine(Lang.Get("realropes:winch-load", (r.Tension / 9.81).ToString("0"), Math.Round(r.Strain * 100).ToString("0")));
+        }
+
+        public override void ToTreeAttributes(ITreeAttribute t) { base.ToTreeAttributes(t); t.SetBool("braked", Braked); t.SetBool("winding", Winding); }
+        public override void FromTreeAttributes(ITreeAttribute t, IWorldAccessor world) { base.FromTreeAttributes(t, world); Braked = t.GetBool("braked", true); Winding = t.GetBool("winding"); }
+        public override void OnBlockRemoved() { view?.Dispose(); view = null; base.OnBlockRemoved(); }
+        public override void OnBlockUnloaded() { view?.Dispose(); view = null; base.OnBlockUnloaded(); }
+    }
+}

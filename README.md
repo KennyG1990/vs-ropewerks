@@ -4,7 +4,7 @@ Ropes, chains and rope ladders for Vintage Story that have weight and tension. T
 
 **A mod of its own.** It needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on stays.
 
-**Status: works in a test world, not released.** [North star](docs/NORTH-STAR.md)
+**Status: release candidate 0.1.0-rc.1**, for Vintage Story 1.22.7 and Atlas Core 0.3.0-rc.1. [North star](docs/NORTH-STAR.md)
 
 ## What they bear
 
@@ -25,6 +25,8 @@ Ropes, chains and rope ladders for Vintage Story that have weight and tension. T
 - **Haul in, let out:** hold right-click on a knot. With Shift it lets rope out. By hand you can pull about 70 kg.
 - **Coil up:** Ctrl and right-click a knot or a loose end.
 - **Longer, shorter:** craft two coils together, up to 60 blocks. A knife halves a rope, a chisel halves a chain.
+- **Winches:** a chain or a rope on a drum. Click starts and stops the shaft, Shift and click takes the brake off, holding the button cranks by hand. Any turning shaft drives them, several in a row.
+- **Lifting:** hooks, rings and several ropes on one load. The rigging manual in the handbook says how, with angles and safe loads.
 - **Ladders:** right-click the edge of a deck or a wall. The ladder unrolls downwards.
 - **Balloons:** a rope from an airship's rail to its balloon is a stay. Tie at least six, crossed like the legs of a trestle. The handbook in the game explains all of this too.
 
@@ -32,4 +34,4 @@ Ropes, chains and rope ladders for Vintage Story that have weight and tension. T
 
 - `RealRopes` is the mod.
 - `tools/make_assets.py` draws the textures and writes the recipes.
-- Checks that need a ship live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/main/tests): server parts `ra` to `rh`, player parts `ropes` and `rappel`.
+- Checks that need a ship live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/main/tests): server parts `ra` to `rk`, `wn`, `wr` and `wa`, player parts `ropes` and `rappel`.

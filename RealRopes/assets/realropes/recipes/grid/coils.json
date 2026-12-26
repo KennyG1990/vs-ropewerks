@@ -1,0 +1,943 @@
+[
+ {
+  "ingredientPattern": "RRR",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "R": {
+    "type": "item",
+    "code": "game:rope"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "TTT",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "T": {
+    "type": "item",
+    "code": "game:flaxtwine",
+    "quantity": 3
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "KLL",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   },
+   "L": {
+    "type": "item",
+    "code": "game:leather-normal-*"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "CHC",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "C": {
+    "type": "item",
+    "code": "game:metalchain-iron",
+    "quantity": 2
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 5
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-iron",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "CHC",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "C": {
+    "type": "item",
+    "code": "game:metalchain-steel",
+    "quantity": 2
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 5
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-steel",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-88",
+  "shapeless": true,
+  "ingredientPattern": "ABC,DEF,GH_",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "D": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "E": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "F": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "G": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "H": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-77",
+  "shapeless": true,
+  "ingredientPattern": "ABC,DEF,G__",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "D": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "E": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "F": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "G": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-66",
+  "shapeless": true,
+  "ingredientPattern": "ABC,DEF,___",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "D": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "E": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "F": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-55",
+  "shapeless": true,
+  "ingredientPattern": "ABC,DE_,___",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "D": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "E": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-44",
+  "shapeless": true,
+  "ingredientPattern": "ABC,D__,___",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "D": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-33",
+  "shapeless": true,
+  "ingredientPattern": "ABC",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-22",
+  "shapeless": true,
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-11",
+  "shapeless": true,
+  "ingredientPattern": "A",
+  "width": 1,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:flaxtwine"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-66",
+  "shapeless": true,
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:rope"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:rope"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-33",
+  "shapeless": true,
+  "ingredientPattern": "A",
+  "width": 1,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:rope"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-50",
+  "shapeless": true,
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:leather-normal-*"
+   },
+   "B": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-75",
+  "shapeless": true,
+  "ingredientPattern": "ABC,D__,___",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:metalchain-iron"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:metalchain-iron"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:metalchain-iron"
+   },
+   "D": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-iron",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-50",
+  "shapeless": true,
+  "ingredientPattern": "ABC",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:metalchain-iron"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:metalchain-iron"
+   },
+   "C": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-iron",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-25",
+  "shapeless": true,
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:metalchain-iron"
+   },
+   "B": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-iron",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-75",
+  "shapeless": true,
+  "ingredientPattern": "ABC,D__,___",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:metalchain-steel"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:metalchain-steel"
+   },
+   "C": {
+    "type": "item",
+    "code": "game:metalchain-steel"
+   },
+   "D": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-steel",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-50",
+  "shapeless": true,
+  "ingredientPattern": "ABC",
+  "width": 3,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:metalchain-steel"
+   },
+   "B": {
+    "type": "item",
+    "code": "game:metalchain-steel"
+   },
+   "C": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-steel",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "short-25",
+  "shapeless": true,
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "game:metalchain-steel"
+   },
+   "B": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-steel",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "lay2",
+  "ingredientPattern": "A,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "lay3",
+  "ingredientPattern": "A,A,A",
+  "width": 1,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "lay2",
+  "ingredientPattern": "A,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "lay3",
+  "ingredientPattern": "A,A,A",
+  "width": 1,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "lay2",
+  "ingredientPattern": "A,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "lay3",
+  "ingredientPattern": "A,A,A",
+  "width": 1,
+  "height": 3,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-reed"
+   },
+   "B": {
+    "type": "item",
+    "code": "coil-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 2
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-leather"
+   },
+   "B": {
+    "type": "item",
+    "code": "coil-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 2
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-flax"
+   },
+   "B": {
+    "type": "item",
+    "code": "coil-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 2
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-iron"
+   },
+   "B": {
+    "type": "item",
+    "code": "coil-iron"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-iron",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-chisel"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-iron"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-iron",
+   "quantity": 2
+  }
+ },
+ {
+  "name": "join",
+  "ingredientPattern": "AB",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "A": {
+    "type": "item",
+    "code": "coil-steel"
+   },
+   "B": {
+    "type": "item",
+    "code": "coil-steel"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-steel",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "halve",
+  "ingredientPattern": "K,A",
+  "width": 1,
+  "height": 2,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-chisel"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 1
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-steel"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-steel",
+   "quantity": 2
+  }
+ }
+]
