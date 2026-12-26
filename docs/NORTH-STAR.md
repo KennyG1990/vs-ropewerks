@@ -1,4 +1,4 @@
-# Real Ropes: north star
+# RopeWerks: north star
 
 **What it is:** ropes, chains and ladders that have weight and tension, and what one builds with them. A mod of its own. Whoever likes ropes gets ropes, with or without ships.
 
@@ -7,10 +7,10 @@
 | Mod | Does | Needs |
 |---|---|---|
 | [Atlas Core](https://github.com/KennyG1990/vs-atlas-core) | The physics: weight, pull, contact, floating, ships as moving blocks | only the game |
-| **Real Ropes** | Coils, ladders, winches, anchors, recipes, how it looks and feels | Atlas Core |
+| **RopeWerks** | Coils, ladders, winches, anchors, recipes, how it looks and feels | Atlas Core |
 | [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) | Airships and boats | Atlas Core |
 
-Real Ropes and Horizons & Hulls never need each other. When both are there they work together, because both speak to Atlas Core. What this mod needs from the physics is a request on the board of Atlas Core, never a workaround here.
+RopeWerks and Horizons & Hulls never need each other. When both are there they work together, because both speak to Atlas Core. What this mod needs from the physics is a request on the board of Atlas Core, never a workaround here.
 
 ## Rules
 

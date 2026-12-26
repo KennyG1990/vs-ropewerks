@@ -1,6 +1,6 @@
 # The rigging manual
 
-Eight pages in the game's handbook (`RealRopes/assets/realropes/lang/en.json`, `handbook-rigging-1` to `-8`), with drawings from `src/RiggingArt.cs`. Whoever learns it there must be able to do it outside. So it follows two rules:
+Eight pages in the game's handbook (`RopeWerks/assets/ropewerks/lang/en.json`, `handbook-rigging-1` to `-8`), with drawings from `src/RiggingArt.cs`. Whoever learns it there must be able to do it outside. So it follows two rules:
 
 1. **Nothing is in it that real riggers do not teach.** The sources are below.
 2. **Loads in the game behave as it says.** Each rule has a check. Where the game differs, page 8 says so.
