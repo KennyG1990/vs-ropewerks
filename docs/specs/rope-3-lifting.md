@@ -3,7 +3,7 @@ id: ROPE-3
 title: Lifting things with a ring, a hook and a basket, and several ropes on one load
 ---
 
-Ken on 2026-12-25: "I want to be able to like airlift items [...] we can like add a fucking animal to our ship or something, and we can hook onto it [...] or like little baskets. [...] people could just make a basket out of boxes or out of blocks that already exist in the game, and then they can just like tie ropes [...] using multiple ropes to overcome each individual rope's weakness."
+Requested on 2026-12-25: "I want to be able to like airlift items [...] we can like add a fucking animal to our ship or something, and we can hook onto it [...] or like little baskets. [...] people could just make a basket out of boxes or out of blocks that already exist in the game, and then they can just like tie ropes [...] using multiple ropes to overcome each individual rope's weakness."
 
 ## Today
 - A rope ties to any block and holds there. The block itself never comes along: to the world it is rock.
@@ -29,7 +29,7 @@ What hangs below counts as weight. The balance board (KennyG1990/vs-horizons-hul
 Real: the ropes, the load while it hangs or moves. Not real: the hook closing, knots, a load that stands on the ground.
 
 ## The guide
-Ken learned this as a helicopter underslung operator. [The rigging manual](../rigging-manual.md) teaches it in the handbook.
+[The rigging manual](../rigging-manual.md) teaches it in the handbook.
 
 ## Checks
 - [ ] A crate with its weight on one side hangs crooked on four equal ropes, and level when the ropes there are shorter by what the guide says.
