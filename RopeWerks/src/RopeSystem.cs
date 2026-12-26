@@ -213,6 +213,8 @@ namespace RopeWerks
         // ------------------------------------------------------------ what a hand does to a rope that hangs somewhere
 
         readonly Dictionary<string, long> lastPull = new();
+        /// <summary>What somebody is hauling on, and how long the rope was when they began.</summary>
+        readonly Dictionary<string, (Guid Rope, double From, long At)> hauls = new();
         readonly Dictionary<string, long> lastTold = new();
 
         void Do(IServerPlayer by, RopeDeed m)
@@ -248,6 +250,9 @@ namespace RopeWerks
                     double step = .085;
                     if (m.What == RopeAct.HaulIn)
                     {
+                        // It takes a moment until a tug has gone through the whole rope, and by then the next ones have been made. When it is more than hands can hold, it slips back through them: no further than what they have just taken in.
+                        if (!hauls.TryGetValue(by.PlayerUID, out var haul) || haul.Rope != id || now - haul.At > 500) haul = (id, r.Length, now); hauls[by.PlayerUID] = (id, haul.From, now);
+                        if (r.Tension > Pull * 1.1 && r.Length < haul.From - .001) { Atlas.SetRopeLength(id, r.Length + Math.Min(haul.From - r.Length, (r.Tension - Pull) * r.Spec.Stretch * r.Length / r.Spec.Breaks), r.Full); return; }
                         if (r.Tension > Pull * .97) { if (now - (lastTold.TryGetValue(by.PlayerUID, out var t0) ? t0 : 0) > 900) { lastTold[by.PlayerUID] = now; Tell(by, "too-heavy", (r.Tension / 9.81).ToString("0")); } return; }
                         if (r.Length <= .6) return;
                         // Once it is tight, a hand's width would be tons. Take in only as much as the arms can stretch it.

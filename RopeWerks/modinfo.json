@@ -2,7 +2,7 @@
   "type": "code",
   "modid": "ropewerks",
   "name": "RopeWerks",
-  "version": "0.1.0-rc.3",
+  "version": "0.1.0-rc.4",
   "description": "Ropes, chains, ladders and winches with real weight and tension. They stretch, swing, bear a load, and snap when it is too much. Works with or without ships.",
   "authors": ["Moshine"],
   "side": "Universal",
