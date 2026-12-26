@@ -1,0 +1,146 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using AtlasCore.Api;
+using Vintagestory.API.Client;
+using Vintagestory.API.Common;
+using Vintagestory.API.Config;
+using Vintagestory.API.MathTools;
+using Vintagestory.API.Server;
+
+namespace RopeWerks
+{
+    /// <summary>A coil of rope or chain, or a rolled-up rope ladder. While one end is tied, what is left of the coil stays in the hand and pays out by itself.</summary>
+    public sealed class ItemCoil : Item
+    {
+        public const string Blocks = "blocks", Tied = "rope", Strands = "strands";
+        /// <summary>Laid together, strands bear a tenth less than each by itself would.</summary>
+        public const int MostStrands = 3; const double Twist = .9;
+        public const double Longest = 60;
+        public const float ThrowAfter = .35f;
+
+        public RopeSpec Spec { get; private set; }
+        public bool Ladder => Spec.Grip == RopeGrip.Ladder;
+
+        public override void OnLoaded(ICoreAPI api)
+        {
+            base.OnLoaded(api);
+            var a = Attributes?["rope"]; if (a?.Exists != true) { Spec = new RopeSpec(); return; }
+            Spec = new RopeSpec
+            {
+                Kind = Code.ToString(), Texture = a["texture"].AsString("game:block/cloth/reedrope"), Thickness = a["thickness"].AsDouble(.07), KgPerBlock = a["kg"].AsDouble(.3), Breaks = a["tons"].AsDouble(1) * 9810,
+                Stretch = a["stretch"].AsDouble(.08), Grip = a["ladder"].AsBool() ? RopeGrip.Ladder : RopeGrip.Rope, Chain = a["chain"].AsBool()
+            };
+        }
+
+        public static double LengthOf(ItemStack s) => s == null ? 0 : s.Attributes.GetDouble(Blocks, 10);
+        public static Guid? RopeOf(ItemStack s) => s?.Collectible is ItemCoil && Guid.TryParse(s.Attributes.GetString(Tied), out var id) ? id : null;
+        public ItemStack Roll(double blocks, int strands = 1) { var s = new ItemStack(this); s.Attributes.SetDouble(Blocks, Math.Round(blocks, 1)); if (strands > 1) s.Attributes.SetInt(Strands, strands); return s; }
+
+        public static int StrandsOf(ItemStack s) => Math.Clamp(s?.Attributes.GetInt(Strands, 1) ?? 1, 1, MostStrands);
+        /// <summary>Of how many strands a rope in the world is. It weighs as much as they do.</summary>
+        public int StrandsOf(IRope r) => Math.Clamp((int)Math.Round(r.Spec.KgPerBlock / Spec.KgPerBlock), 1, MostStrands);
+        /// <summary>What a coil in the hand can do. Two or three strands are still one rope, only with bigger numbers.</summary>
+        public RopeSpec SpecOf(ItemStack s) => StrandsOf(s) is > 1 and var n ? new RopeSpec
+        {
+            Kind = Spec.Kind, Texture = Spec.Texture, Thickness = Spec.Thickness * Math.Sqrt(n), KgPerBlock = Spec.KgPerBlock * n, Breaks = Spec.Breaks * n * Twist, Stretch = Spec.Stretch, Grip = Spec.Grip, Chain = Spec.Chain
+        } : Spec;
+
+        // ------------------------------------------------------------ in the hand
+
+        public override void OnHeldInteractStart(ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel, bool firstEvent, ref EnumHandHandling handling)
+        {
+            handling = EnumHandHandling.PreventDefault;
+            if (!firstEvent || (byEntity as EntityPlayer)?.Player is not { } player) return;
+            bool held = RopeOf(slot.Itemstack) != null;
+            bool far = held && blockSel != null && !InReach(byEntity, blockSel);
+            if (blockSel != null && !far && !(held && byEntity.Controls.Sneak))
+            {
+                if (api is ICoreServerAPI) api.ModLoader.GetModSystem<RopeSystem>().Tie((IServerPlayer)player, slot, blockSel);
+                byEntity.Attributes.SetInt("ropeaim", 0);
+                return;
+            }
+            if (!held) { (api as ICoreClientAPI)?.TriggerIngameError(this, "tie-first", Lang.Get("ropewerks:tie-first")); return; }
+            // In creative mode a block a hundred steps away is in the crosshair too: a click ties to it, holding throws towards it.
+            byEntity.Attributes.SetInt("ropeaim", far && !byEntity.Controls.Sneak ? 2 : 1);
+            byEntity.StartAnimation("aim");
+        }
+
+        public override bool OnHeldInteractStep(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel) => byEntity.Attributes.GetInt("ropeaim") > 0;
+
+        bool InReach(EntityAgent by, BlockSelection sel)
+        {
+            var h = sel.HitPosition ?? new Vec3d(.5, .5, .5);
+            var atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
+            var at = atlas != null && atlas.TryFindAboard(sel.Position, out var ship, out var c)
+                ? ship.LocalToWorld(new Vec3d(c.X + h.X, c.Y + h.Y, c.Z + h.Z)) : new Vec3d(sel.Position.X + h.X, sel.Position.InternalY + h.Y, sel.Position.Z + h.Z);
+            return at.DistanceTo((atlas?.PosInWorld(by) ?? by.Pos).XYZ.Add(by.LocalEyePos.X, by.LocalEyePos.Y, by.LocalEyePos.Z)) < RopeSystem.Reach;
+        }
+
+        public override bool OnHeldInteractCancel(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel, EnumItemUseCancelReason cancelReason)
+        {
+            byEntity.Attributes.SetInt("ropeaim", 0); byEntity.StopAnimation("aim");
+            return true;
+        }
+
+        public override void OnHeldInteractStop(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel)
+        {
+            int aim = byEntity.Attributes.GetInt("ropeaim"); if (aim == 0) return;
+            byEntity.Attributes.SetInt("ropeaim", 0); byEntity.StopAnimation("aim");
+            if ((byEntity as EntityPlayer)?.Player is not IServerPlayer player) return;
+            if (secondsUsed < ThrowAfter) { if (aim == 2 && blockSel != null) api.ModLoader.GetModSystem<RopeSystem>().Tie(player, slot, blockSel); return; }
+            byEntity.StartAnimation("throw");
+            api.ModLoader.GetModSystem<RopeSystem>().Throw(player, slot, Math.Min(1, .35 + secondsUsed * .5));
+        }
+
+        public override WorldInteraction[] GetHeldInteractionHelp(ItemSlot inSlot)
+        {
+            var list = new List<WorldInteraction> { new() { ActionLangCode = Ladder ? "ropewerks:help-hang" : RopeOf(inSlot.Itemstack) == null ? "ropewerks:help-tie" : "ropewerks:help-tie-other", MouseButton = EnumMouseButton.Right } };
+            if (RopeOf(inSlot.Itemstack) != null) list.Add(new() { ActionLangCode = "ropewerks:help-throw", MouseButton = EnumMouseButton.Right });
+            list.AddRange(base.GetHeldInteractionHelp(inSlot) ?? Array.Empty<WorldInteraction>());
+            return list.ToArray();
+        }
+
+        // ------------------------------------------------------------ what it says about itself
+
+        public override string GetHeldItemName(ItemStack s) => Lang.Get(StrandsOf(s) > 1 ? "ropewerks:coil-name-strands" : "ropewerks:coil-name", base.GetHeldItemName(s), LengthOf(s).ToString("0.#"), StrandsOf(s));
+
+        public override void GetHeldItemInfo(ItemSlot inSlot, StringBuilder dsc, IWorldAccessor world, bool withDebugInfo)
+        {
+            base.GetHeldItemInfo(inSlot, dsc, world, withDebugInfo);
+            double len = LengthOf(inSlot.Itemstack); var spec = SpecOf(inSlot.Itemstack);
+            dsc.AppendLine(Lang.Get("ropewerks:info-length", len.ToString("0.#")));
+            dsc.AppendLine(Lang.Get("ropewerks:info-strength", (spec.Breaks / 9810).ToString("0.#")));
+            dsc.AppendLine(Lang.Get("ropewerks:info-weight", (len * spec.KgPerBlock).ToString("0.#")));
+            if (!Ladder && !Spec.Chain && StrandsOf(inSlot.Itemstack) < MostStrands) dsc.AppendLine(Lang.Get("ropewerks:info-strands"));
+        }
+
+        // ------------------------------------------------------------ longer and shorter
+
+        public override bool MatchesForCrafting(ItemStack inputStack, IRecipeBase recipe, IRecipeIngredient ingredient) => RopeOf(inputStack) == null && base.MatchesForCrafting(inputStack, recipe, ingredient);
+
+        public override void OnCreatedByCrafting(ItemSlot[] all, ItemSlot outputSlot, IRecipeBase byRecipe)
+        {
+            base.OnCreatedByCrafting(all, outputSlot, byRecipe);
+            if (outputSlot.Itemstack == null) return;
+            string how = byRecipe?.Name?.Path ?? "";
+            // A short piece from little material. The name of the recipe says how long, in tenths of a block.
+            if (how.StartsWith("short-") && int.TryParse(how.Substring(6), out int tenths)) { outputSlot.Itemstack.Attributes.SetDouble(Blocks, tenths / 10.0); return; }
+            var coils = all.Where(s => s.Itemstack?.Collectible is ItemCoil).Select(s => s.Itemstack).ToList(); var from = coils.Select(LengthOf).ToList();
+            if (from.Count == 0) return;
+            if (how.StartsWith("lay"))
+            {
+                // Side by side they have to be equally long, or some of it would be lost.
+                int sum = coils.Sum(StrandsOf); if (sum > MostStrands || from.Max() - from.Min() > .05) outputSlot.Itemstack = null;
+                else { outputSlot.Itemstack.Attributes.SetDouble(Blocks, from.Min()); outputSlot.Itemstack.Attributes.SetInt(Strands, sum); }
+                return;
+            }
+            int strands = StrandsOf(coils[0]); if (coils.Any(c => StrandsOf(c) != strands) || strands > 1 && Ladder) { outputSlot.Itemstack = null; return; }
+            // Rounded down, so cutting never makes rope. Too long or too short gives nothing, so none is lost either.
+            double each = Math.Floor(from.Sum() / Math.Max(1, outputSlot.Itemstack.StackSize) * 10 + 1e-6) / 10;
+            if (each > Longest || each < .5) { outputSlot.Itemstack = null; return; }
+            outputSlot.Itemstack.Attributes.SetDouble(Blocks, each); if (strands > 1) outputSlot.Itemstack.Attributes.SetInt(Strands, strands);
+        }
+    }
+}

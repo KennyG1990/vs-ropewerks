@@ -1,0 +1,32 @@
+{
+	code: "coil",
+	class: "RopeWerks.Coil",
+	variantgroups: [ { code: "material", states: ["reed", "leather", "flax", "iron", "steel"] } ],
+	maxstacksize: 1,
+	storageFlags: 5,
+	shape: { base: "game:item/resource/rope" },
+	texturesByType: {
+		"*-reed": { "rope": { base: "game:item/resource/rope" } },
+		"*": { "rope": { base: "ropewerks:item/coil-{material}" } }
+	},
+	attributes: {
+		handbook: { groupBy: ["coil-*"], ignoreCreativeInvStacks: true },
+		ropeByType: {
+			"*-reed":    { kind: "reed",    texture: "ropewerks:rope/reed",    thickness: 0.075, kg: 0.25, tons: 0.5, stretch: 0.07 },
+			"*-leather": { kind: "leather", texture: "ropewerks:rope/leather", thickness: 0.055, kg: 0.3,  tons: 1,   stretch: 0.15 },
+			"*-flax":    { kind: "flax",    texture: "ropewerks:rope/flax",    thickness: 0.07,  kg: 0.35, tons: 4,   stretch: 0.08 },
+			"*-iron":    { kind: "iron",    texture: "ropewerks:rope/iron",    thickness: 0.09,  kg: 2.4,  tons: 10,  stretch: 0.02, chain: true },
+			"*-steel":   { kind: "steel",   texture: "ropewerks:rope/steel",   thickness: 0.09,  kg: 2.2,  tons: 25,  stretch: 0.02, chain: true }
+		}
+	},
+	creativeinventoryStacksByType: {
+		"*": [ { tabs: ["general", "items", "ropewerks"], stacks: [
+			{ type: "item", code: "coil-{material}", attributes: { blocks: 10.0 } },
+			{ type: "item", code: "coil-{material}", attributes: { blocks: 30.0 } },
+			{ type: "item", code: "coil-{material}", attributes: { blocks: 60.0 } } ] } ]
+	},
+	materialDensity: 510,
+	guiTransform: { translation: { x: 0, y: 0, z: 0 }, rotation: { x: -32, y: 36, z: -180 }, origin: { x: 0.53, y: 0.125, z: 0.5 }, scale: 2.1 },
+	groundTransform: { translation: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, origin: { x: 0.5, y: 0, z: 0.5 }, scale: 2.8 },
+	tpHandTransform: { translation: { x: -0.7, y: -0.28, z: -0.8 }, rotation: { x: -78, y: 7, z: 8 }, origin: { x: 0.5, y: 0.125, z: 0.5 }, scale: 0.7 }
+}

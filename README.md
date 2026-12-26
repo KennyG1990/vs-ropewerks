@@ -1,10 +1,10 @@
-# Real Ropes
+# RopeWerks
 
 Ropes, chains and rope ladders for Vintage Story that have weight and tension. They sag, swing, run round edges, lie on the ground and break when the pull is more than they bear.
 
 **A mod of its own.** It needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on stays.
 
-**Status: release candidate 0.1.0-rc.1**, for Vintage Story 1.22.7 and Atlas Core 0.3.0-rc.1. [North star](docs/NORTH-STAR.md)
+**Status: release candidate 0.1.0-rc.2**, for Vintage Story 1.22.7 and Atlas Core 0.3.0-rc.1. [North star](docs/NORTH-STAR.md)
 
 ## What they bear
 
@@ -32,6 +32,6 @@ Ropes, chains and rope ladders for Vintage Story that have weight and tension. T
 
 ## In this folder
 
-- `RealRopes` is the mod.
+- `RopeWerks` is the mod.
 - `tools/make_assets.py` draws the textures and writes the recipes.
 - Checks that need a ship live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/main/tests): server parts `ra` to `rk`, `wn`, `wr` and `wa`, player parts `ropes` and `rappel`.

@@ -1,0 +1,25 @@
+{
+	code: "hinge",
+	class: "RopeWerks.Hinge",
+	entityClass: "RopeWerks.Hinge",
+	variantgroups: [ { code: "side", loadFromProperties: "abstract/horizontalorientation" } ],
+	behaviors: [ { name: "HorizontalOrientable" } ],
+	creativeinventory: { "general": ["*-north"], "mechanics": ["*-north"], "ropewerks": ["*-north"] },
+	blockmaterial: "Wood",
+	materialDensity: 700,
+	resistance: 4,
+	maxstacksize: 16,
+	lightAbsorption: 0,
+	sidesolid: { all: true }, sideopaque: { all: false }, sideao: { all: false },
+	shapeByType: {
+		"*-north": { base: "ropewerks:block/hinge", rotateY: 0 },
+		"*-east": { base: "ropewerks:block/hinge", rotateY: 270 },
+		"*-south": { base: "ropewerks:block/hinge", rotateY: 180 },
+		"*-west": { base: "ropewerks:block/hinge", rotateY: 90 }
+	},
+	textures: { "wood": { base: "game:block/wood/debarked/oak" }, "iron": { base: "game:block/metal/sheet/iron1" } },
+	attributes: { handbook: { groupBy: ["hinge-*"] } },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.4 },
+	sounds: { place: "game:block/planks", walk: "game:walk/wood", break: "game:block/planks", hit: "game:block/planks" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}

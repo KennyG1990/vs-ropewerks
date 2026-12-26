@@ -2,7 +2,7 @@
 import copy, json, math, os, random
 from pathlib import Path
 from PIL import Image
-A = Path(__file__).resolve().parents[1] / "RealRopes/assets/realropes"; GAME = Path(os.environ["APPDATA"]) / "Vintagestory/assets/survival"
+A = Path(__file__).resolve().parents[1] / "RopeWerks/assets/ropewerks"; GAME = Path(os.environ["APPDATA"]) / "Vintagestory/assets/survival"
 FIBRE = dict(reed=((150, 128, 74), (96, 78, 42)), leather=((122, 78, 46), (72, 44, 26)), flax=((205, 190, 150), (142, 126, 92)))
 METAL = dict(iron=((128, 126, 124), (62, 60, 60)), steel=((150, 158, 168), (74, 80, 90)))
 def mix(a, b, t): return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
