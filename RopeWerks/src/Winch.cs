@@ -30,6 +30,8 @@ namespace RopeWerks
 
         /// <summary>A click shorter than this works the brake. Held longer, it cranks.</summary>
         const float Tap = .3f;
+        /// <summary>Which of its boxes is the brake screw. All the others are the lever and the crank.</summary>
+        public const int Screw = 1;
 
         static WinchEntity Of(IWorldAccessor world, BlockSelection sel) => sel == null ? null : world.BlockAccessor.GetBlockEntity(sel.Position) as WinchEntity;
 
@@ -37,6 +39,7 @@ namespace RopeWerks
         {
             if (Of(world, sel) is not { } winch || !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return false;
             var slot = by.InventoryManager.ActiveHotbarSlot; winch.Done = false;
+            if (sel.SelectionBoxIndex == Screw) { if (world.Side == EnumAppSide.Server) winch.Set(winch.Notch + (by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak ? -1 : 1)); winch.Done = true; return true; }
             if (slot?.Itemstack?.Collectible is ItemCoil coil && ItemCoil.RopeOf(slot.Itemstack) == null) { if (world.Side == EnumAppSide.Server) winch.PutOn((IServerPlayer)by, slot, coil); winch.Done = true; return true; }
             if (by.Entity.Controls.CtrlKey) { if (world.Side == EnumAppSide.Server) winch.TakeOff((IServerPlayer)by); winch.Done = true; return true; }
             return true;
@@ -61,6 +64,7 @@ namespace RopeWerks
         public override WorldInteraction[] GetPlacedBlockInteractionHelp(IWorldAccessor world, BlockSelection sel, IPlayer by)
         {
             WorldInteraction Say(string what, string key = null) => new() { ActionLangCode = "ropewerks:winch-" + what, MouseButton = EnumMouseButton.Right, HotKeyCode = key };
+            if (Of(world, sel) is { } w && sel.SelectionBoxIndex == Screw) return new[] { Say("help-looser"), Say("help-tighter", "shift") };
             if (Of(world, sel) is not { } winch || winch.Rope == null) return new[] { Say("help-put") };
             return winch.Power is { Joined: true } ? new[] { Say("help-shaft"), Say("help-free", "shift"), Say("help-wind"), Say("help-slow", "shift"), Say("help-take", "ctrl") } : new[] { Say("help-brake"), Say("help-wind"), Say("help-slow", "shift"), Say("help-take", "ctrl") };
         }
@@ -71,9 +75,14 @@ namespace RopeWerks
         /// <summary>On the rope's note: it runs on a winch, so its end B never leaves it.</summary>
         public const string Mark = "winch";
         /// <summary>What the brake holds before it slips, and what a loose drum still rubs, in newtons.</summary>
-        public const double BrakeHolds = 6 * 9810, Loose = 60, Drum = 300;
+        public const double BrakeHolds = 6 * 9810, Loose = 60;
         /// <summary>One person at the crank: how hard, how fast without a load, and how much of both together.</summary>
-        public const double Crank = 1.1 * 9810, CrankSpeed = .9, CrankPower = 700, Slow = 1.2;
+        public const double Crank = 1.1 * 9810, CrankSpeed = .9, CrankPower = 700, Slow = .6;
+        /// <summary>The brake screw. On release whatever hangs on the winch comes down no faster than this, in blocks a second, be it a basket or a bridge. At the last notch nothing holds it back, as for an anchor.</summary>
+        public static readonly double[] Lets = { .3, .6, 1.2, 2.4, double.PositiveInfinity };
+        public int Notch { get; private set; } = 2;
+        /// <summary>Where the lever stands: 1 reels in, 0 is locked, -1 releases.</summary>
+        public int Gear => Winding ? 1 : Braked ? 0 : -1;
 
         public bool Braked { get; private set; } = true;
         /// <summary>The shaft winds it in, for as long as it is left to.</summary>
@@ -81,7 +90,7 @@ namespace RopeWerks
         public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
         /// <summary>This press has done its work already: a coil went on or came off.</summary>
         public bool Done;
-        IAtlasPhysicsApi atlas; Guid id; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
+        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
 
         /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
         public IRope Rope
@@ -143,7 +152,13 @@ namespace RopeWerks
         {
             if (!Braked || Winding || free || Power is not { Joined: true }) { Brake(!Braked || Winding); return; }
             if (Rope is not { } r) return;
-            Winding = true; Braked = false; MarkDirty(); Sound("effect/woodswitch"); Turn(0);
+            Winding = true; Braked = false; (still, stands, carried) = (0, r.Length, r.Tension); MarkDirty(); Sound("effect/woodswitch"); Turn(0);
+        }
+
+        public void Set(int notch)
+        {
+            notch = Math.Clamp(notch, 0, Lets.Length - 1);
+            if (notch == Notch) return; Notch = notch; MarkDirty(); Sound("effect/latch", 8); Turn(0);
         }
 
         public void Brake(bool on)
@@ -164,8 +179,11 @@ namespace RopeWerks
         // ------------------------------------------------------------ what the drum does
 
         /// <summary>What hangs on the rope pulls it off a loose drum. The rope's own weight alone does not, or a chain would run out to its end behind whatever it lets down, and no brake could catch that again.</summary>
-        RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was) => was != null && Math.Abs(was.HoldsPerBlock - r.Spec.KgPerBlock * 9.81 * 1.1) < 1e-6 ? was : new() { Holds = Loose, HoldsPerBlock = r.Spec.KgPerBlock * 9.81 * 1.1, Rubs = Drum };
+        RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was, double lets) { double own = r.Spec.KgPerBlock * 9.81 * 1.1; lets = Math.Min(lets, 60); return was != null && was.OutAtMost == lets && Math.Abs(was.HoldsPerBlock - own) < 1e-6 ? was : new() { Holds = Loose, HoldsPerBlock = own, OutAtMost = lets }; }
         static readonly RopeDrive stopped = new() { Holds = BrakeHolds }, caught = new() { Holds = BrakeHolds, OutAtMost = 0 }, slow = new() { Holds = Loose, OutAtMost = Slow }, wound = new() { Holds = Loose, OutAtMost = 0, Pulls = Crank, InAtMost = CrankSpeed, Power = CrankPower };
+
+        /// <summary>Somebody on their feet walks off with the end. The brake is for what hangs on the rope, not for them.</summary>
+        bool Walked(IRope r) => r.A.Tie == RopeTie.Hand && Api.World.GetEntityById(r.A.EntityId) is { } who && (who.OnGround || r.Tension < 300);
 
         void Turn(float dt)
         {
@@ -174,13 +192,17 @@ namespace RopeWerks
             {
                 // All of it in: the brake goes on by itself. Without a shaft it does so too, or the load would run away.
                 if (Power is not { Joined: true } p || r.Length < .75) { if (Power != null) Power.Pull = 0; Brake(true); return; }
+                // Something came to its stop: it was coming, now it stands, and the pull has shot up. The lever goes back by itself before the mill tears something, and the shaft is free for whatever else it drives.
+                // When only the wind drops, the pull does not rise, and it stays in gear.
+                if (Math.Abs(r.Length - stands) > .02) { stands = r.Length; still = 0; carried += (r.Tension - carried) * Math.Min(1, dt * 2); }
+                else if ((still += dt) > 1 && r.Tension > carried * 1.5 + 1000) { p.Pull = 0; Brake(true); return; }
                 // The shaft says how fast, and the load says how fast the shaft can turn. When it is too much the shaft stands still, and the pawl holds what has come in.
-                // It never pulls harder than the brake will have to hold afterwards.
-                p.Pull = r.Tension; atlas.DriveRope(r.Id, p.Turns < .1 ? caught : new RopeDrive { Holds = Loose, OutAtMost = 0, Pulls = BrakeHolds, InAtMost = p.Reels }); Creak(r); return;
+                // It never pulls harder than the brake will have to hold afterwards, nor as hard as the rope bears.
+                p.Pull = r.Tension; atlas.DriveRope(r.Id, p.Turns < .1 ? caught : new RopeDrive { Holds = Loose, OutAtMost = 0, Pulls = Math.Min(BrakeHolds, .75 * r.Spec.Breaks), InAtMost = p.Reels }); Creak(r); return;
             }
             if (Power != null) Power.Pull = 0;
             bool held = heldUntil > Api.World.ElapsedMilliseconds; if (heldUntil != 0 && !held) { heldUntil = 0; Braked = true; MarkDirty(); }
-            atlas.DriveRope(r.Id, held ? paying ? slow : wound : Braked ? stopped : free = Free(r, free));
+            atlas.DriveRope(r.Id, held ? paying ? slow : wound : Braked ? stopped : free = Free(r, free, Walked(r) ? 60 : Lets[Notch]));
             Creak(r);
         }
         void Creak(IRope r) { if (Math.Abs(r.Length - lastOut) > .45) { lastOut = r.Length; Sound("effect/woodswitch", 12); } }
@@ -209,11 +231,11 @@ namespace RopeWerks
             if (Rope is not { } r) { dsc.AppendLine(Lang.Get("ropewerks:winch-empty")); return; }
             string name = Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is { } i ? Lang.GetMatching(i.Code.Domain + ":item-" + i.Code.Path) : r.Spec.Kind;
             dsc.AppendLine(Lang.Get("ropewerks:winch-info", name, r.Length.ToString("0.#"), r.Full.ToString("0.#"))); if (Winding && Power != null) dsc.AppendLine(Lang.Get("ropewerks:winch-winding", Power.Turns.ToString("0"), (Power.Turns < .5 ? 0 : Power.Reels).ToString("0.0#"))); else dsc.AppendLine(Lang.Get(Braked ? "ropewerks:winch-braked" : "ropewerks:winch-loose"));
-            if (!Winding && Power is { Joined: true } s) dsc.AppendLine(Lang.Get("ropewerks:winch-shaft", s.Turns.ToString("0"))); dsc.AppendLine(Lang.Get("ropewerks:winch-load", (r.Tension / 9.81).ToString("0"), Math.Round(r.Strain * 100).ToString("0")));
+            if (!Winding && Power is { Joined: true } s) dsc.AppendLine(Lang.Get("ropewerks:winch-shaft", s.Turns.ToString("0"))); dsc.AppendLine(double.IsFinite(Lets[Notch]) ? Lang.Get("ropewerks:winch-notch", Notch + 1, Lets.Length, Lets[Notch].ToString("0.0")) : Lang.Get("ropewerks:winch-notch-free", Notch + 1, Lets.Length)); dsc.AppendLine(Lang.Get("ropewerks:winch-load", (r.Tension / 9.81).ToString("0"), Math.Round(r.Strain * 100).ToString("0")));
         }
 
-        public override void ToTreeAttributes(ITreeAttribute t) { base.ToTreeAttributes(t); t.SetBool("braked", Braked); t.SetBool("winding", Winding); }
-        public override void FromTreeAttributes(ITreeAttribute t, IWorldAccessor world) { base.FromTreeAttributes(t, world); Braked = t.GetBool("braked", true); Winding = t.GetBool("winding"); }
+        public override void ToTreeAttributes(ITreeAttribute t) { base.ToTreeAttributes(t); t.SetBool("braked", Braked); t.SetBool("winding", Winding); t.SetInt("notch", Notch); }
+        public override void FromTreeAttributes(ITreeAttribute t, IWorldAccessor world) { base.FromTreeAttributes(t, world); Braked = t.GetBool("braked", true); Winding = t.GetBool("winding"); Notch = Math.Clamp(t.GetInt("notch", 2), 0, Lets.Length - 1); }
         public override void OnBlockRemoved() { view?.Dispose(); view = null; base.OnBlockRemoved(); }
         public override void OnBlockUnloaded() { view?.Dispose(); view = null; base.OnBlockUnloaded(); }
     }
