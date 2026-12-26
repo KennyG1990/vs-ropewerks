@@ -42,4 +42,4 @@ Not checked in the game, because the game does not have it: choker hitches, knot
 
 "A fifth" is the stricter of the two numbers for fibre rope. For chain the Army asks for a sixth, so the manual is a little bolder there.
 
-The Canadian forces teach this as helicopter underslung operations. No public manual of theirs was found.
+The Canadian forces teach this as helicopter underslung operations. No public manual of theirs was found. Review by someone trained in helicopter underslung operations is required.
