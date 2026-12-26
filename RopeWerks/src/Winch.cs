@@ -71,7 +71,7 @@ namespace RopeWerks
         /// <summary>On the rope's note: it runs on a winch, so its end B never leaves it.</summary>
         public const string Mark = "winch";
         /// <summary>What the brake holds before it slips, and what a loose drum still rubs, in newtons.</summary>
-        public const double BrakeHolds = 6 * 9810, Loose = 60;
+        public const double BrakeHolds = 6 * 9810, Loose = 60, Drum = 300;
         /// <summary>One person at the crank: how hard, how fast without a load, and how much of both together.</summary>
         public const double Crank = 1.1 * 9810, CrankSpeed = .9, CrankPower = 700, Slow = 1.2;
 
@@ -164,7 +164,7 @@ namespace RopeWerks
         // ------------------------------------------------------------ what the drum does
 
         /// <summary>What hangs on the rope pulls it off a loose drum. The rope's own weight alone does not, or a chain would run out to its end behind whatever it lets down, and no brake could catch that again.</summary>
-        RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was) => Loose + r.Spec.KgPerBlock * 9.81 * 1.1 * 4 * Math.Ceiling(r.Length / 4) is var rub && was != null && Math.Abs(was.Holds - rub) < 1e-6 ? was : new() { Holds = rub };
+        RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was) => Loose + r.Spec.KgPerBlock * 9.81 * 1.1 * 4 * Math.Ceiling(r.Length / 4) is var rub && was != null && Math.Abs(was.Holds - rub) < 1e-6 ? was : new() { Holds = rub, Rubs = Drum };
         static readonly RopeDrive stopped = new() { Holds = BrakeHolds }, caught = new() { Holds = BrakeHolds, OutAtMost = 0 }, slow = new() { Holds = Loose, OutAtMost = Slow }, wound = new() { Holds = Loose, OutAtMost = 0, Pulls = Crank, InAtMost = CrankSpeed, Power = CrankPower };
 
         void Turn(float dt)
