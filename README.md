@@ -1,41 +1,157 @@
-# RopeWerks
+<div align="center">
 
-Ropes, chains and rope ladders for Vintage Story that have weight and tension. They sag, swing, run round edges, lie on the ground and break when the pull is more than they bear.
+# ROPEWERKS
 
-**A mod of its own.** It needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on stays.
+### Rope that hangs. Rope that swings. Rope that snaps.<br>And it was carrying something.
 
-**Status: release candidate 0.1.0-rc.3**, for Vintage Story 1.22.7 and Atlas Core 0.3.0-rc.3. [North star](docs/NORTH-STAR.md)
+![A load swinging on a rope sling below an airship](docs/media/sling.gif)
 
-## What they bear
+**[Drop a drawbridge](#drop-a-drawbridge-in-ten-minutes)** · **[Download](#download)** · **[Everything rope can do](#everything-rope-can-do)** · **[Help](#something-is-wrong)**
 
-| | Bears | Rope ladder |
-|---|---|---|
-| Reed | 0.5 t | 1 t |
-| Leather | 1 t | 2 t |
-| Flax | 4 t | 8 t |
-| Iron chain | 10 t | |
-| Steel chain | 25 t | |
+</div>
 
-## How to use them
+In most games a rope is a picture of a rope. You click it, and you are at the top.
 
-- **Tie:** right-click a block with a coil, on land or aboard a ship. The coil pays out while you walk. Right-click another block to tie the other end.
-- **Throw:** tie one end, aim into the air, hold right-click and let go.
-- **Pick up:** right-click a loose end with an empty hand.
-- **Climb:** right-click a rope or its knot. W up, S down, Shift slides, A and D swing, Space lets go. Keep W pressed at the top to step off.
-- **Haul in, let out:** hold right-click on a knot. With Shift it lets rope out. By hand you can pull about 70 kg.
-- **Coil up:** Ctrl and right-click a knot or a loose end.
-- **Longer, shorter:** craft two coils together, up to 60 blocks. A knife halves a rope, a chisel halves a chain.
-- **Winches:** a chain or a rope on a drum. Click starts and stops the shaft, Shift and click takes the brake off, holding the button cranks by hand. Any turning shaft drives them, several in a row.
-- **Lifting:** hooks, rings and several ropes on one load. The rigging manual in the handbook says how, with angles and safe loads.
-- **Ladders:** right-click the edge of a deck or a wall. The ladder unrolls downwards.
-- **Balloons:** a rope from an airship's rail to its balloon is a stay. Tie at least six, crossed like the legs of a trestle. The handbook in the game explains all of this too.
+**This one is real.** It has weight, so it sags. It has tension, so it pulls. It lies on the ground when there is too much of it, bends round corners when something is in the way, and stretches when you load it. Look at it, and it tells you how many kilos hang on it. Ask too much of it, and it groans. Then it breaks, and there are two ropes, and whatever you were lifting is on its way down.
 
-## In this folder
+- **Drawbridges that work.** Hinge beams, a deck, a chain, a winch. Hook a windmill onto the winch and the wind pulls your bridge up. Throw the lever and it comes down by its own weight, as slowly as you want it, while your enemies watch.
+- **Winches with a proper gearbox.** Reel in, locked, release. Set how fast it lets go, from a crawl to *look out below*. One windmill drives as many as you can fit on its axle.
+- **Climb, rappel, swing.** Tie one end, step over the edge, go.
+- **Rope ladders** that you roll up and take with you.
+- **Throw a line.** Aim, let go, and the coil flies as far as it can.
+- **Lift things.** Slings of two, four, as many ropes as you like, and the load is shared among them the way it really is.
+- **A rigging manual in the game** that a crane crew would recognise. The sums in it are the sums of the trade. Learn it here, and it is true outside.
 
-- `RopeWerks` is the mod.
-- `tools/make_assets.py` draws the textures and writes the recipes.
-- Checks that need a ship live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/main/tests): server parts `ra` to `rk`, `wn`, `wr` and `wa`, player parts `ropes` and `rappel`.
+| | |
+|---|---|
+| ![A rope that carried too much](docs/media/snap.gif) | ![The winch with its lever and brake screw](docs/media/winch.png) |
+
+Everything you see here was recorded in the running game. No strings attached. Well.
+
+---
+
+## Drop a drawbridge in ten minutes
+
+Never played Vintage Story? You do not need to. This gets you from nothing to a working drawbridge.
+
+### 1. Get the game
+
+Buy and install **Vintage Story** from [vintagestory.at](https://www.vintagestory.at), start it once and log in. This mod is made for version **1.22.7**.
+
+### 2. Put the mods in
+
+1. Download the files from [Download](#download) below. **Do not unpack them.**
+2. In the game's main menu click **Mod Manager**, then **Open Mods Folder**.
+3. Drop the zip files in there. Close the game and start it again.
+
+### 3a. The lazy way: a bridge that is already there
+
+Take the **Harbour** and **Horizons & Hulls** as well. Main menu, **Singleplayer**, **Create New World**. Playstyle **Creative Building**, world name **Harbour**, **Create World**.
+
+You stand on a stone quay. On the left, as you look out over the water, is a gate with a windmill on top. Go up the steps, then up the ladder to the winch.
+
+- **Right-click the winch.** The mill winds the chain in and the bridge comes up. When it is up, the winch locks by itself.
+- **`Shift` and right-click.** It comes down again, slowly.
+- **Right-click the small screw on top of the winch.** Every click lets the bridge come down faster next time. At the fifth notch nothing holds it back at all.
+- No wind today? Hold the right mouse button on the winch and crank it yourself.
+
+There is an airship at the same quay, by the way. [You can fly it.](https://github.com/KennyG1990/vs-horizons-hulls#fly-in-ten-minutes)
+
+### 3b. The proud way: build it yourself
+
+Create a world with the playstyle **Creative Building**. Press `E`. In the inventory is a tab named **RopeWerks**. `W` `A` `S` `D` walk, the mouse looks around, the right button places and uses things, the left one breaks them.
+
+1. **A gap.** A ditch five or six blocks wide, with solid ground on both sides.
+2. **The hinge.** On your side, along the edge, lay a row of **hinge beams** as wide as the bridge, say three. Both ends of the row need a solid block to turn in. If a beam faces the wrong way, break it and place it from the other side. Look at it: it tells you what is built onto its front.
+3. **The deck.** Lay planks from the beams across the gap, until the last row rests on the far side.
+4. **The counterweight.** Behind the beams, on your side, one or two rows of something heavy, iron or stone. Dig out the ground below, because this end swings down when the bridge goes up. A bridge that nearly balances is easy to lift.
+5. **The gate.** Two posts beside the bridge and a beam across, as high above the deck as the deck is long. Put the **winch** on top, over the hinge, its drum facing out over the bridge.
+6. **The chain.** Take a coil of **iron chain** and right-click the winch with it. Right-click the winch once more with an empty hand: it is on release now. Right-click the loose end to take it, walk out to the end of the deck, and right-click the last plank.
+7. **Lock it.** Right-click the winch.
+8. **Up!** Hold the right mouse button on the winch. You are the engine.
+9. **Down.** Let go, then right-click the winch.
+
+**Now let the wind do it.** Run a wooden axle out of the side of the winch that has no crank, away from the bridge, and put a windmill rotor with sails on its end. Keep the sails clear of everything: they tear on whatever they hit. From now on a right-click puts the winch in gear and the mill lifts the bridge. `Shift` and right-click takes it out of gear and lets the bridge down. The mill just keeps turning.
+
+---
+
+## Download
+
+| File | What it is |
+|---|---|
+| [Atlas Core 0.3.0-rc.3](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.3) | The physics. **Required.** |
+| [RopeWerks 0.1.0-rc.3](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.3) | This mod |
+| [Horizons & Hulls and Harbour 0.1.0-rc.2](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.2) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
+
+On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
+
+---
+
+## Everything rope can do
+
+| | How |
+|---|---|
+| **Tie** | Right-click a block with a coil. The coil pays out while you walk. Right-click another block to tie the other end |
+| **Take hold, climb** | Right-click a rope or its knot. `W` up, `S` down, `Shift` slides, `A` and `D` swing, `Space` lets go. At the top keep `W` pressed to step off |
+| **Haul in** | Hold right-click on a knot. With `Shift` it lets rope out. By hand you pull about 70 kg |
+| **Throw** | Tie one end, aim into the air, hold right-click, let go |
+| **Pick up an end** | Right-click it with an empty hand |
+| **Coil up** | `Ctrl` and right-click a knot or a loose end |
+| **Cut** | Hold right-click on a rope with a knife. A chain wants a chisel, and a hammer in the other hand. Mind which side of the cut you stand on |
+| **Longer** | Two coils side by side in the crafting grid, up to 60 blocks |
+| **Stronger** | Two or three coils below each other in the grid are laid into one thick rope |
+| **Ladder** | Right-click an edge with a rope ladder. It unrolls downwards |
+
+### The winch
+
+| | |
+|---|---|
+| Right-click with a coil | Puts the coil on |
+| Right-click | With a turning shaft: reel in, or lock. Without one: release, or lock |
+| `Shift` and right-click | Release, or lock |
+| Hold right-click | Crank in by hand, up to a ton |
+| Hold with `Shift` | Let out by hand |
+| Right-click the brake screw | Release faster. With `Shift`: slower. Five notches: 0.3, 0.6, 1.2, 2.4 blocks a second, and nothing holding it back |
+| `Ctrl` and right-click | Take the coil off |
+
+The lever on the winch shows what it is doing: back is reeling in, upright is locked, forward is releasing. Locked, it holds six tons. When a load has come to its stop, the winch locks by itself before the mill tears anything.
+
+### What it bears
+
+| | Made from | Bears | As a ladder |
+|---|---|---|---|
+| Reed rope | 3 ropes of reed | 0.5 t | 1 t |
+| Leather rope | 2 leather, cut with a knife | 1 t | 2 t |
+| Flax rope | 9 flax twine | 4 t | 8 t |
+| Iron chain | 4 pieces of iron chain, with a hammer | 10 t | |
+| Steel chain | 4 pieces of steel chain, with a hammer | 25 t | |
+
+A coil is 10 blocks long. **In survival** you can have your first rope on the first day: cut reeds, twist them to rope, three of those make a coil. Two coils and seven sticks make a ladder. A winch takes 8 boards, 4 sticks, a wooden axle, 2 nails and strips and a hammer. Two hinge beams take 3 logs and 4 nails and strips. Press `H` in the game and type a name to see any recipe.
+
+---
+
+## Something is wrong
+
+**The winch says the other end is still tied.** Untie it first, then `Ctrl` and right-click takes the coil off.
+
+**The bridge does not move.** Look at the chain. If it pulls several tons, the bridge is too heavy: more counterweight, or a second winch on the same axle. If the chain is slack, reel in.
+
+**The mill turns, but the winch does not.** Look at the winch: it tells you how fast its shaft turns. If there is no shaft in the text, the axle does not touch it.
+
+**The rope slipped out of my hand.** More pulled on it than a hand can hold. Set the winch to release before you walk off with the end.
+
+**It snapped.** Yes. The table above says why.
+
+**Something else.** [Tell us here](https://github.com/KennyG1990/vs-ropewerks/issues).
+
+---
+
+## For the curious
+
+RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
+
+[What is planned](docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/main/tests)
 
 ## Licence
 
-Copyright (c) 2026 Moshine. All rights reserved. Free to use, to run on servers and to build on. Not to be uploaded again or copied from without my agreement. The whole text: [LICENSE](LICENSE).
+Copyright (c) 2026 Moshine. All rights reserved. Free to use, to run on servers, to film and to build on. Not to be uploaded again or copied from without my agreement. The whole text: [LICENSE](LICENSE).
