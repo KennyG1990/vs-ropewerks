@@ -65,6 +65,7 @@
 	"cut-end": "Too close to its end to cut. Untie it there instead.",
 	"cutting": "Cutting ... {0} %",
 	"no-room": "There is no room to hang here.",
+	"lies-flat": "This part lies on the ground. Take hold where it hangs.",
 	"hint-rope": "{0}: {1} blocks out, carries {2} kg ({3} % of what it bears)",
 	"hint-climb": "[Right click] take hold",
 	"hint-cut": "[Hold right click] cut it here",

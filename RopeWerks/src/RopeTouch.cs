@@ -112,7 +112,10 @@ namespace RopeWerks
         void Hang()
         {
             if (Aimed.Spec.Straight) return;
-            if (!atlas.GrabRope(Aimed.Id, Along)) capi.TriggerIngameError(this, "no-room", Lang.Get("ropewerks:no-room"));
+            if (atlas.GrabRope(Aimed.Id, Along)) return;
+            // Nobody hangs on a piece that lies in the grass. A few steps on, where it comes down, they can.
+            bool flat = System.Math.Abs(Aimed.PointAt(System.Math.Min(Aimed.Length, Along + 1)).Y - Aimed.PointAt(System.Math.Max(0, Along - 1)).Y) < .5; string why = flat ? "lies-flat" : "no-room";
+            capi.TriggerIngameError(this, why, Lang.Get("ropewerks:" + why));
         }
 
         /// <summary>The test robot has no real mouse to grab.</summary>
