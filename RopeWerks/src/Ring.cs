@@ -20,8 +20,12 @@ namespace RopeWerks
     /// </summary>
     internal static class WeightOps
     {
-        /// <summary>Maximum total blocks in a ring-marked loose weight (1 ring + up to 8 payload blocks).</summary>
-        public const int MaxBlocks = 9;
+        /// <summary>Maximum payload blocks (excluding rings/anchors) in a ring-marked loose weight or cargo basket (ROPE-3).</summary>
+        public const int MaxPayloadBlocks = 64;
+        /// <summary>Maximum total cells including up to 8 rings/anchors on a 64-block cargo basket.</summary>
+        public const int MaxTotalBlocks = 72;
+        /// <summary>Legacy alias retained for callers: 1 ring + 64 payload blocks.</summary>
+        public const int MaxBlocks = MaxPayloadBlocks + 1;
         /// <summary>Baseline rock/wood-on-ground friction coefficient matching AtlasCore GroundContacts.</summary>
         public const double BaseGrip = 0.5;
         /// <summary>Default forged iron anchor fluke grip coefficient (matches blocktypes/anchor.json atlasGrip).</summary>
@@ -54,7 +58,7 @@ namespace RopeWerks
             if (b.Code.Domain == "ropewerks")
             {
                 string p = b.Code.Path;
-                return p.StartsWith("winch-") || p.StartsWith("hinge-");
+                return p.StartsWith("winch-") || p.StartsWith("hinge-") || p.StartsWith("hook-");
             }
             return false;
         }
@@ -119,7 +123,7 @@ namespace RopeWerks
                 var visited = new HashSet<BlockPos> { pos.Copy() };
                 var queue = new Queue<BlockPos>();
                 queue.Enqueue(pos.Copy());
-                while (queue.Count > 0 && visited.Count <= MaxBlocks + 2)
+                while (queue.Count > 0 && visited.Count <= MaxTotalBlocks + 2)
                 {
                     var p = queue.Dequeue();
                     foreach (var face in BlockFacing.ALLFACES)
@@ -141,7 +145,7 @@ namespace RopeWerks
                             : !(atlas?.IsLandscape(nb) == true);
                         if (!include) continue;
                         visited.Add(np);
-                        if (visited.Count <= MaxBlocks + 2) queue.Enqueue(np);
+                        if (visited.Count <= MaxTotalBlocks + 2) queue.Enqueue(np);
                     }
                 }
                 return false;
@@ -218,6 +222,7 @@ namespace RopeWerks
             bool containerMode = IsContainer(host, ba.GetBlockEntity(hostPos));
 
             var result = new List<BlockPos> { ringPos.Copy(), hostPos.Copy() };
+            int payloadCount = IsRingOrAnchor(host) ? 0 : 1;
             var visited = new HashSet<BlockPos> { ringPos.Copy(), hostPos.Copy() };
             var queue = new Queue<BlockPos>();
             queue.Enqueue(hostPos.Copy());
@@ -252,7 +257,7 @@ namespace RopeWerks
                     }
                     else
                     {
-                        // General built load (logs, planks, crates, metal): stop at landscape rock/earth.
+                        // General built load (baskets of planks, fences, chests, logs, crates, metal): stop at landscape rock/earth.
                         include = !(atlas?.IsLandscape(nb) == true);
                     }
                     if (!include) continue;
@@ -260,7 +265,8 @@ namespace RopeWerks
 
                     visited.Add(np);
                     result.Add(np);
-                    if (result.Count > MaxBlocks)
+                    if (!IsRingOrAnchor(nb)) payloadCount++;
+                    if (payloadCount > MaxPayloadBlocks || result.Count > MaxTotalBlocks)
                     {
                         // If a freestanding single stone block (no horizontal rock neighbors) is simply resting on top
                         // of a stone quay or rocky seabed with a ring bolted to its top, lift just that stone + ring
@@ -309,6 +315,7 @@ namespace RopeWerks
             bool containerMode = IsContainer(host, hostLive != null ? world.BlockAccessor.GetBlockEntity(hostLive) : null);
 
             var result = new List<BlockPos> { ringCell.Copy(), hostCell.Copy() };
+            int payloadCount = IsRingOrAnchor(host) ? 0 : 1;
             var visited = new HashSet<(int, int, int)> { (ringCell.X, ringCell.Y, ringCell.Z), (hostCell.X, hostCell.Y, hostCell.Z) };
             var queue = new Queue<BlockPos>();
             queue.Enqueue(hostCell.Copy());
@@ -339,7 +346,8 @@ namespace RopeWerks
                     if (!include) continue;
                     visited.Add((np.X, np.Y, np.Z));
                     result.Add(np);
-                    if (result.Count > MaxBlocks || result.Count >= ship.BlockCount) return null;
+                    if (!IsRingOrAnchor(nb)) payloadCount++;
+                    if (payloadCount > MaxPayloadBlocks || result.Count > MaxTotalBlocks || result.Count >= ship.BlockCount) return null;
                     queue.Enqueue(np);
                 }
             }
@@ -452,6 +460,12 @@ namespace RopeWerks
                 anyTied = true;
                 if (RopeSystem.OnWinch(r) && WinchEntity.Of(api, atlas, r) is { Gear: < 0 })
                     releasingWinch = true;
+                else
+                {
+                    var farEnd = aIn ? r.B : r.A;
+                    if (farEnd.Tie == RopeTie.Hook && atlas.GetRope(farEnd.HookRopeId) is { } parent && RopeSystem.OnWinch(parent) && WinchEntity.Of(api, atlas, parent) is { Gear: < 0 })
+                        releasingWinch = true;
+                }
 
                 if (r.Tension <= 1.0) continue;
                 Vec3d knot = aIn ? r.PointAt(0) : r.PointAt(r.Length);
@@ -700,7 +714,7 @@ namespace RopeWerks
             {
                 if (ship.Tags.ContainsKey("atlasLoose")) return;
                 var cells = WeightOps.CollectRingLoadAboard(Api.World, atlas, ship, cell, Side);
-                if (cells == null) { dsc.AppendLine(Lang.Get("ropewerks:ring-info-fixed", WeightOps.MaxBlocks - 1)); return; }
+                if (cells == null) { dsc.AppendLine(Lang.Get("ropewerks:ring-info-fixed", WeightOps.MaxPayloadBlocks)); return; }
                 var (mass, _, _) = WeightOps.WeighLoad(Api.World, atlas, cells, ship);
                 dsc.AppendLine(Lang.Get("ropewerks:ring-info-load", cells.Count, mass.ToString("0")));
                 dsc.AppendLine(Lang.Get("ropewerks:ring-info-aboard"));
@@ -708,7 +722,7 @@ namespace RopeWerks
             }
             if (Pos.dimension != 0) return;
             var load = WeightOps.CollectRingLoadAshore(Api.World, atlas, Pos, Side);
-            if (load == null) { dsc.AppendLine(Lang.Get("ropewerks:ring-info-fixed", WeightOps.MaxBlocks - 1)); return; }
+            if (load == null) { dsc.AppendLine(Lang.Get("ropewerks:ring-info-fixed", WeightOps.MaxPayloadBlocks)); return; }
             var (m, _, _) = WeightOps.WeighLoad(Api.World, atlas, load, null);
             dsc.AppendLine(Lang.Get("ropewerks:ring-info-load", load.Count, m.ToString("0")));
         }

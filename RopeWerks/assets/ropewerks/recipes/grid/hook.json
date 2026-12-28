@@ -1,0 +1,30 @@
+[
+ {
+  "ingredientPattern": "_R_,H_I,II_",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "R": {
+    "type": "block",
+    "code": "ring-up"
+   },
+   "I": {
+    "type": "item",
+    "code": "game:rod-iron"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 6
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "hook-down",
+   "quantity": 1
+  }
+ }
+]

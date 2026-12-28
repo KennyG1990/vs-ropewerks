@@ -28,7 +28,7 @@
 	},
 	textures: { "iron": { base: "game:block/metal/sheet/iron1" }, "dark": { base: "game:block/metal/ingot/iron" } },
 	drops: [ { type: "block", code: "ring-up", quantity: { avg: 1 } } ],
-	attributes: { atlasMass: 25, atlasLeaky: true, handbook: { groupBy: ["ring-*"] } },
+	attributes: { atlasMass: 25, atlasLeaky: true, atlasHook: false, handbook: { groupBy: ["ring-*"] } },
 	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.8 },
 	sounds: { place: "game:block/anvil", walk: "game:walk/stone", break: "game:block/anvil", hit: "game:block/anvil" },
 	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
