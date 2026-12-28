@@ -27,6 +27,7 @@ namespace RopeWerks
         public double Along { get; private set; }
         /// <summary>0: somewhere along it. 1 and 2: at end A or B.</summary>
         public int End { get; private set; }
+        ICloth aimedCloth; int aimedClothCorner;
         public string Hint => hint?.Shown ?? "";
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
@@ -35,6 +36,7 @@ namespace RopeWerks
         public override void StartClientSide(ICoreClientAPI api)
         {
             capi = api; RiggingArt.Register(api);
+            if (RopeSystem.Rests(api)) return;
             atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
             if (atlas == null) return;
             net = api.Network.GetChannel("ropewerks");
@@ -44,21 +46,70 @@ namespace RopeWerks
             api.Event.LevelFinalize += () => hint = new RopeHint(capi);
         }
 
-        bool HoldsTiedCoil => ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) != null;
+        bool HoldsTiedCoil => ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } id && atlas?.GetRope(id) is { } hr && !RopeSystem.OnWinch(hr) && hr.A.Tie != RopeTie.Cloth;
+
+        static bool IsForeignLadder(ICoreClientAPI capi, IRope r) => r?.Spec != null && r.Spec.Grip == RopeGrip.Ladder && capi.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil;
+
+        bool AimingBoardingLadderCleat(EntityPlayer me)
+        {
+            if (me?.BlockSelection?.Position is not { } pos) return false;
+            if (atlas != null && atlas.TryFindAboard(pos, out var ship, out var cell))
+                return ship.GetBlockCode(cell.X, cell.Y, cell.Z)?.StartsWith("horizonshulls:boardingladder-") == true;
+            return capi.World.BlockAccessor.GetBlock(pos)?.Code?.Path?.StartsWith("boardingladder-") == true;
+        }
+
+        bool AimingLooseWeightCastOff(EntityPlayer me)
+        {
+            if (me?.Controls == null || !(me.Controls.ShiftKey || me.Controls.Sneak)) return false;
+            if (capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == false) return false;
+            if (me.BlockSelection?.Position is not { } pos) return false;
+            if (atlas != null && atlas.TryFindAboard(pos, out var ship, out var cell))
+            {
+                if (ship.Tags.ContainsKey("atlasLoose")) return false;
+                string code = ship.GetBlockCode(cell.X, cell.Y, cell.Z);
+                if (string.IsNullOrEmpty(code)) return false;
+                if (code.StartsWith("ropewerks:anchor-")) return ship.BlockCount > 1;
+                if (code.StartsWith("ropewerks:ring-") && capi.World.GetBlock(new AssetLocation(code)) is BlockRing br)
+                    return WeightOps.CollectRingLoadAboard(capi.World, atlas, ship, cell, br.Side) != null;
+                return false;
+            }
+            var blk = capi.World.BlockAccessor.GetBlock(pos);
+            if (blk is BlockAnchor) return true;
+            if (blk is BlockRing ring) return WeightOps.CollectRingLoadAshore(capi.World, atlas, pos, ring.Side) != null;
+            return false;
+        }
 
         void Look()
         {
-            (Aimed, End) = (null, 0);
-            var me = capi.World.Player.Entity; if (me == null || !me.Alive || atlas.Climbing != null || HoldsTiedCoil) return;
+            (Aimed, End, aimedCloth, aimedClothCorner) = (null, 0, null, 0);
+            var me = capi.World.Player.Entity; if (me == null || !me.Alive || atlas.Climbing != null) return;
             var eye = me.Pos.XYZ.Add(me.LocalEyePos.X, me.LocalEyePos.Y, me.LocalEyePos.Z); var view = me.Pos.GetViewVector(); var look = new Vec3d(view.X, view.Y, view.Z);
             double reach = Math.Min(RopeSystem.Reach, capi.World.Player.WorldData.PickingRange), best = 1, wall = reach;
             if (me.BlockSelection is { } b) wall = (b.HitPosition is { } h ? WorldOf(b, h) : b.Position.ToVec3d().Add(.5, .5, .5)).DistanceTo(eye);
+            if (HoldsTiedCoil)
+            {
+                double nearC = Math.Min(reach, wall + .15);
+                foreach (var c in atlas.Cloths)
+                {
+                    if (!c.Nearest(eye, look, nearC, out double away)) continue;
+                    nearC = away; aimedCloth = c;
+                    var hit = eye.AddCopy(look.X * away, look.Y * away, look.Z * away);
+                    int bestK = 0; double bestD = double.MaxValue;
+                    for (int k = 0; k < 4; k++) { double d = c.CornerAt(k).DistanceTo(hit); if (d < bestD) (bestK, bestD) = (k, d); }
+                    aimedClothCorner = bestK;
+                }
+                return;
+            }
             // With a coil in the hand a block is there to be tied to, also right beside another knot.
             if (wall < reach && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil) return;
+            // Shift + right-click empty-handed on a cast-off-able iron ring or anchor yields to BlockRing/BlockAnchor CastOff.
+            if (wall < reach && AimingLooseWeightCastOff(me)) return;
+            bool atCleat = AimingBoardingLadderCleat(me);
             foreach (var r in atlas.Ropes)
             {
                 if (!r.Nearest(eye, look, reach, out double s, out double away, out double beside)) continue;
                 if (RopeSystem.OnWinch(r) && s > r.Length - .5) continue;          // there one clicks the winch
+                if (IsForeignLadder(capi, r) && (atCleat || s < .55)) continue;    // there one clicks the ship's boarding-ladder cleat
                 double wide = (r.Spec.Grip == RopeGrip.Ladder ? .28 : r.Spec.Thickness / 2 + .05) + away * .025;
                 // A knot is easier to catch than the rope: pressing Shift lowers the eyes, and the crosshair with them.
                 if (s < .3 || s > r.Length - .3) wide = Math.Max(wide, .22);
@@ -93,6 +144,12 @@ namespace RopeWerks
         {
             if (e.Handled || e.Button != EnumMouseButton.Right || !capi.Input.MouseGrabbed && !Forced || capi.World.Player?.Entity == null) return;
             Look();
+            if (aimedCloth != null && ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } heldRope)
+            {
+                e.Handled = true;
+                net.SendPacket(new RopeDeed { Rope = heldRope.ToString("N"), What = RopeAct.TieCloth, Cloth = aimedCloth.Id.ToString("N"), Corner = aimedClothCorner });
+                return;
+            }
             if (Aimed == null) return;
             var c = capi.World.Player.Entity.Controls; bool ctrl = capi.Input.KeyboardKeyStateRaw[(int)GlKeys.ControlLeft] || c.CtrlKey;
             e.Handled = true;
@@ -103,7 +160,11 @@ namespace RopeWerks
 
         void Act(bool ctrl)
         {
-            if (End != 0 && ctrl) { Send(RopeAct.CoilUp); return; }
+            if (End != 0 && ctrl)
+            {
+                if (!IsForeignLadder(capi, Aimed)) Send(RopeAct.CoilUp);
+                return;
+            }
             if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder) { Send(RopeAct.TakeEnd); return; }
             if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && End != 0) { (pulled, pressed, held, pullIn) = (Aimed.Id, true, 0, 0); return; }
             Hang();
@@ -111,7 +172,7 @@ namespace RopeWerks
 
         void Hang()
         {
-            if (Aimed.Spec.Straight) return;
+            if (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None) return;
             if (atlas.GrabRope(Aimed.Id, Along)) return;
             // Nobody hangs on a piece that lies in the grass. A few steps on, where it comes down, they can.
             bool flat = System.Math.Abs(Aimed.PointAt(System.Math.Min(Aimed.Length, Along + 1)).Y - Aimed.PointAt(System.Math.Max(0, Along - 1)).Y) < .5; string why = flat ? "lies-flat" : "no-room";
@@ -153,15 +214,25 @@ namespace RopeWerks
         {
             string L(string k, params object[] a) => Lang.Get("ropewerks:" + k, a);
             if (atlas.Climbing is { } on) return L("hint-climbing");
+            if (aimedCloth != null) return L("hint-tie-cloth");
             if (Aimed == null) return "";
             var name = L("hint-rope", Name(Aimed), Aimed.Length.ToString("0.#"), (Aimed.Tension / 9.81).ToString("0"), Math.Round(Aimed.Strain * 100).ToString("0"));
             bool ladder = Aimed.Spec.Grip == RopeGrip.Ladder;
-            string does = End == 0 ? Aimed.Spec.Straight ? "" : L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight ? "hint-stay" : "hint-knot");
+            bool foreignLadder = IsForeignLadder(capi, Aimed);
+            string does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : "hint-knot");
             if (RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
             return name + "\n" + does;
         }
 
-        string Name(IRope r) => capi.World.GetItem(new AssetLocation(r.Spec.Kind)) is { } i ? Lang.GetMatching(i.Code.Domain + ":item-" + i.Code.Path) : r.Spec.Kind;
+        string Name(IRope r)
+        {
+            if (capi.World.GetItem(new AssetLocation(r.Spec.Kind)) is { } i)
+                return Lang.GetMatching(i.Code.Domain + ":item-" + i.Code.Path);
+            if ((capi.World.GetBlock(new AssetLocation(r.Spec.Kind)) ?? capi.World.GetBlock(new AssetLocation(r.Spec.Kind + "-north"))) is { } b)
+                return b.GetHeldItemName(new ItemStack(b));
+            if (r.Spec.Kind == "horizonshulls:shroud") return Lang.Get("horizonshulls:shroud-rope");
+            return r.Spec.Kind;
+        }
     }
 
     /// <summary>One line of advice above the hotbar, like the game's own.</summary>

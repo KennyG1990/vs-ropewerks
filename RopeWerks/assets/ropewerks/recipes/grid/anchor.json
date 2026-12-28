@@ -1,0 +1,34 @@
+[
+ {
+  "ingredientPattern": "RHR,PIP,PIP",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "R": {
+    "type": "block",
+    "code": "ring-up"
+   },
+   "I": {
+    "type": "item",
+    "code": "game:ingot-iron"
+   },
+   "P": {
+    "type": "item",
+    "code": "game:metalplate-iron"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 12
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "anchor-north",
+   "quantity": 1
+  }
+ }
+]

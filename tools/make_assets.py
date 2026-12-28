@@ -78,4 +78,6 @@ ladders = [r for m in FIBRE for r in [rec("SAS,SSS,SAS", f"ladder-{m}", S=item("
 winch = [rec("PNP,PAP,SHS", "winch-north", P=item("game:plank-*", quantity=2), N=item("game:metalnailsandstrips-*", quantity=2), A=dict(type="block", code="game:woodenaxle-ud"), S=item("game:stick", quantity=2), H=tool("hammer", 4))]; winch[0]["output"]["type"] = "block"
 hinge = [rec("NHN,LLL", "hinge-north", 2, L=dict(type="block", code="game:log-placed-*-ud"), N=item("game:metalnailsandstrips-*", quantity=2), H=tool("hammer", 4))]; hinge[0]["output"]["type"] = "block"
 for n, l in (("coils", coils), ("ladders", ladders), ("winch", winch), ("hinge", hinge)): (A / f"recipes/grid/{n}.json").write_text(json.dumps(l, indent=1), "utf-8")
-print("textures, shape and", len(coils) + len(ladders), "recipes")
+rest = [dict(op="add", path=f"/{i}/enabled", value=False, file=f"ropewerks:recipes/grid/{n}.json", condition=dict(when="villagersOff-ropewerks", isValue="true")) for n, l in (("coils", coils), ("ladders", ladders), ("winch", winch), ("hinge", hinge)) for i in range(len(l))]
+(A / "patches").mkdir(exist_ok=True); (A / "patches/rest.json").write_text(json.dumps(rest, indent=1), "utf-8")
+print("textures, shape and", len(coils) + len(ladders), "recipes,", len(rest), "rest patches")

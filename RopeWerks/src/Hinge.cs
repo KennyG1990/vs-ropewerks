@@ -6,6 +6,7 @@ using AtlasCore.Api;
 using Vintagestory.API.Client;
 using Vintagestory.API.Common;
 using Vintagestory.API.Config;
+using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
 
@@ -25,10 +26,29 @@ namespace RopeWerks
         const double Stop = 80 * GameMath.DEG2RAD;
 
         IAtlasPhysicsApi atlas; double quiet;
+        /// <summary>When true, the hinge stops at level (0 degrees) so a drawbridge in the air carries walkers without a far bank.</summary>
+        public bool LevelStop { get; private set; }
+
+        public void SetLevelStop(bool on)
+        {
+            if (Api?.World?.BlockAccessor is not { } ba) { LevelStop = on; return; }
+            if (Pos.dimension == 0 && Block is BlockHinge)
+            {
+                foreach (var p in Row())
+                    if (ba.GetBlockEntity(p) is HingeEntity h) { h.LevelStop = on; h.MarkDirty(true); }
+            }
+            else { LevelStop = on; MarkDirty(true); }
+        }
+
+        internal List<BlockPos> RowBlocks() => Row();
+        internal List<BlockPos> SwingBlocks(List<BlockPos> row) => Swings(row);
+        internal Vec3i FacingDir => Front;
+        internal static bool IsHeld(IBlockAccessor ba, BlockPos first, BlockPos last, Vec3i front) => Held(ba, first, last, Side(front));
 
         public override void Initialize(ICoreAPI api)
         {
             base.Initialize(api);
+            if (RopeSystem.Rests(api)) return;
             atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
             if (atlas != null && api is ICoreServerAPI) RegisterGameTickListener(Watch, 250, api.World.Rand.Next(250));
         }
@@ -108,8 +128,10 @@ namespace RopeWerks
         {
             var f = Front; var at = Pos.ToVec3d().Add(.5, .5, .5); var along = new Vec3d(-f.Z, 0, f.X); var api = Api; var home = atlas;
             // From here on this block entity is another one, aboard.
+            var ba = api.World.BlockAccessor;
+            bool stopLevel = LevelStop || Row().Any(p => (ba.GetBlockEntity(p) as HingeEntity)?.LevelStop == true);
             var body = home.Assemble("bridge", parts); if (body == null) return;
-            home.TryCreateJoint(new JointSpec { Type = JointType.Axle, BodyAId = body.Id, LocalAnchorA = new Vec3d(.5, .5, .5), LocalAnchorB = at, LocalAxisA = along, LocalAxisB = along.Clone(), MinLimit = -GameMath.PIHALF, MaxLimit = Stop }, out _, out _);
+            home.TryCreateJoint(new JointSpec { Type = JointType.Axle, BodyAId = body.Id, LocalAnchorA = new Vec3d(.5, .5, .5), LocalAnchorB = at, LocalAxisA = along, LocalAxisB = along.Clone(), MinLimit = stopLevel ? 0 : -GameMath.PIHALF, MaxLimit = Stop }, out _, out _);
             api.World.PlaySoundAt(new AssetLocation("game:sounds/block/woodcreak_1"), at.X, at.Y, at.Z, null, true, 24);
         }
 
@@ -144,8 +166,51 @@ namespace RopeWerks
             // What it would take at the outer end to lift it: that is what a chain has to do, and what a counterweight saves.
             var f = Front; int far = parts.Max(p => (p.X - Pos.X) * f.X + (p.Z - Pos.Z) * f.Z); double lever = (model.Position.X - Pos.X - .5) * f.X + (model.Position.Z - Pos.Z - .5) * f.Z, end = model.Mass * lever / Math.Max(1, far);
             dsc.AppendLine(Lang.Get("ropewerks:hinge-info", parts.Count, (model.Mass / 1000).ToString("0.0"))); dsc.AppendLine(end > 0 ? Lang.Get("ropewerks:hinge-lift", end.ToString("0")) : Lang.Get("ropewerks:hinge-heavy-tail"));
+            dsc.AppendLine(Lang.Get(LevelStop ? "ropewerks:hinge-stop-on" : "ropewerks:hinge-stop-off"));
         }
+
+        public override void ToTreeAttributes(ITreeAttribute tree) { base.ToTreeAttributes(tree); tree.SetBool("levelStop", LevelStop); }
+        public override void FromTreeAttributes(ITreeAttribute tree, IWorldAccessor world) { base.FromTreeAttributes(tree, world); LevelStop = tree.GetBool("levelStop"); }
     }
 
-    public sealed class BlockHinge : Block { }
+    public sealed class BlockHinge : Block
+    {
+        public override void OnBlockPlaced(IWorldAccessor world, BlockPos blockPos, ItemStack byItemStack = null)
+        {
+            base.OnBlockPlaced(world, blockPos, byItemStack);
+            if (world.Side != EnumAppSide.Server || blockPos == null || blockPos.dimension != 0) return;
+            if (world.BlockAccessor.GetBlockEntity(blockPos) is not HingeEntity placed) return;
+            if (placed.RowBlocks().Any(p => !p.Equals(blockPos) && (world.BlockAccessor.GetBlockEntity(p) as HingeEntity)?.LevelStop == true))
+                placed.SetLevelStop(true);
+        }
+
+        public override bool OnBlockInteractStart(IWorldAccessor world, IPlayer by, BlockSelection sel)
+        {
+            if (RopeSystem.Rests(world.Api) || sel?.Position == null) return false;
+            // Require an empty hand so placing planks or extra hinge beams onto a hinge works normally.
+            if (by?.InventoryManager?.ActiveHotbarSlot?.Empty == false) return false;
+            if (sel.Position.dimension != 0)
+            {
+                if (world.Side == EnumAppSide.Server && by is IServerPlayer spRaise && spRaise.ConnectionState == EnumClientState.Playing)
+                    spRaise.SendIngameError("ropewerks-hinge-raised", Lang.GetL(spRaise.LanguageCode ?? "en", "ropewerks:hinge-stop-lower-first"));
+                return true;
+            }
+            if (world.BlockAccessor.GetBlockEntity(sel.Position) is not HingeEntity hinge) return false;
+            var row = hinge.RowBlocks();
+            if (by != null && (row.Count == 0 ? !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use) : row.Any(p => !world.Claims.TryAccess(by, p, EnumBlockAccessFlags.Use))))
+                return false;
+            if (world.Side == EnumAppSide.Server)
+            {
+                bool next = !hinge.LevelStop;
+                hinge.SetLevelStop(next);
+                world.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), sel.Position.X + .5, sel.Position.Y + .5, sel.Position.Z + .5, null, true, 16);
+                if (by is IServerPlayer sp && sp.ConnectionState == EnumClientState.Playing)
+                    sp.SendMessage(GlobalConstants.InfoLogChatGroup, Lang.GetL(sp.LanguageCode ?? "en", next ? "ropewerks:hinge-stop-on" : "ropewerks:hinge-stop-off"), EnumChatType.Notification);
+            }
+            return true;
+        }
+
+        public override WorldInteraction[] GetPlacedBlockInteractionHelp(IWorldAccessor world, BlockSelection sel, IPlayer by) =>
+            RopeSystem.Rests(world.Api) || sel?.Position?.dimension != 0 ? Array.Empty<WorldInteraction>() : new[] { new WorldInteraction { ActionLangCode = "ropewerks:hinge-help-stop", MouseButton = EnumMouseButton.Right, RequireFreeHand = true } };
+    }
 }

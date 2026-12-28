@@ -17,7 +17,7 @@ namespace RopeWerks
         public const string Blocks = "blocks", Tied = "rope", Strands = "strands";
         /// <summary>Laid together, strands bear a tenth less than each by itself would.</summary>
         public const int MostStrands = 3; const double Twist = .9;
-        public const double Longest = 60;
+        public const double Longest = 100;
         public const float ThrowAfter = .35f;
 
         public RopeSpec Spec { get; private set; }
@@ -51,6 +51,7 @@ namespace RopeWerks
 
         public override void OnHeldInteractStart(ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel, bool firstEvent, ref EnumHandHandling handling)
         {
+            if (RopeSystem.Rests(api)) return;
             handling = EnumHandHandling.PreventDefault;
             if (!firstEvent || (byEntity as EntityPlayer)?.Player is not { } player) return;
             bool held = RopeOf(slot.Itemstack) != null;
@@ -67,7 +68,7 @@ namespace RopeWerks
             byEntity.StartAnimation("aim");
         }
 
-        public override bool OnHeldInteractStep(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel) => byEntity.Attributes.GetInt("ropeaim") > 0;
+        public override bool OnHeldInteractStep(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel) => !RopeSystem.Rests(api) && byEntity.Attributes.GetInt("ropeaim") > 0;
 
         bool InReach(EntityAgent by, BlockSelection sel)
         {
@@ -86,6 +87,7 @@ namespace RopeWerks
 
         public override void OnHeldInteractStop(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel)
         {
+            if (RopeSystem.Rests(api)) return;
             int aim = byEntity.Attributes.GetInt("ropeaim"); if (aim == 0) return;
             byEntity.Attributes.SetInt("ropeaim", 0); byEntity.StopAnimation("aim");
             if ((byEntity as EntityPlayer)?.Player is not IServerPlayer player) return;
@@ -96,6 +98,7 @@ namespace RopeWerks
 
         public override WorldInteraction[] GetHeldInteractionHelp(ItemSlot inSlot)
         {
+            if (RopeSystem.Rests(api)) return base.GetHeldInteractionHelp(inSlot);
             var list = new List<WorldInteraction> { new() { ActionLangCode = Ladder ? "ropewerks:help-hang" : RopeOf(inSlot.Itemstack) == null ? "ropewerks:help-tie" : "ropewerks:help-tie-other", MouseButton = EnumMouseButton.Right } };
             if (RopeOf(inSlot.Itemstack) != null) list.Add(new() { ActionLangCode = "ropewerks:help-throw", MouseButton = EnumMouseButton.Right });
             list.AddRange(base.GetHeldInteractionHelp(inSlot) ?? Array.Empty<WorldInteraction>());

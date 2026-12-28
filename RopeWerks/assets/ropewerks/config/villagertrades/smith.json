@@ -1,0 +1,9 @@
+{
+  "trade": "smith",
+  "makes": [
+    { "code": "coil-iron", "keep": 2 },
+    { "code": "coil-steel", "keep": 1 },
+    { "code": "winch-north", "keep": 1 },
+    { "code": "hinge-north", "keep": 2 }
+  ]
+}
