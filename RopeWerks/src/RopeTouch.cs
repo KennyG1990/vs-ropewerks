@@ -29,6 +29,7 @@ namespace RopeWerks
         public int End { get; private set; }
         ICloth aimedCloth; int aimedClothCorner;
         IRope aimedHookRope; bool aimedHookEndB;
+        bool aimedPulley, aimedWrapPost;
         public string Hint => hint?.Shown ?? "";
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
@@ -47,7 +48,9 @@ namespace RopeWerks
             api.Event.LevelFinalize += () => hint = new RopeHint(capi);
         }
 
+        Guid? HeldRopeId => ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } id && atlas?.GetRope(id) != null ? id : null;
         bool HoldsTiedCoil => ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } id && atlas?.GetRope(id) is { } hr && !RopeSystem.OnWinch(hr) && hr.A.Tie != RopeTie.Cloth;
+        bool AltDown => capi.Input.KeyboardKeyStateRaw[(int)GlKeys.AltLeft] || capi.Input.KeyboardKeyStateRaw[(int)GlKeys.AltRight];
         bool HoldsHook => HookOps.IsHookItem(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
         ItemTrolley HeldTrolley => capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible as ItemTrolley;
 
@@ -84,12 +87,23 @@ namespace RopeWerks
 
         void Look()
         {
-            (Aimed, End, aimedCloth, aimedClothCorner, aimedHookRope, aimedHookEndB) = (null, 0, null, 0, null, false);
+            (Aimed, End, aimedCloth, aimedClothCorner, aimedHookRope, aimedHookEndB, aimedPulley, aimedWrapPost) = (null, 0, null, 0, null, false, false, false);
             var me = capi.World.Player.Entity; if (me == null || !me.Alive) return;
             var climbing = atlas.Climbing;
             var eye = me.Pos.XYZ.Add(me.LocalEyePos.X, me.LocalEyePos.Y, me.LocalEyePos.Z); var view = me.Pos.GetViewVector(); var look = new Vec3d(view.X, view.Y, view.Z);
             double reach = Math.Min(RopeSystem.Reach, capi.World.Player.WorldData.PickingRange), best = 1, wall = reach;
             if (me.BlockSelection is { } b) wall = (b.HitPosition is { } h ? WorldOf(b, h) : b.Position.ToVec3d().Add(.5, .5, .5)).DistanceTo(eye);
+            if (HeldRopeId is { } heldForTarget && wall < reach && me.BlockSelection?.Position != null)
+            {
+                var targetBlk = capi.World.BlockAccessor.GetBlock(me.BlockSelection.Position);
+                if (targetBlk is BlockPulley)
+                {
+                    aimedPulley = true;
+                    return;
+                }
+                if (targetBlk != null && targetBlk.Id != 0 && targetBlk.GetCollisionBoxes(capi.World.BlockAccessor, me.BlockSelection.Position) is { Length: > 0 } && atlas.GetRope(heldForTarget) is { Spec.Grip: not RopeGrip.Ladder })
+                    aimedWrapPost = true;
+            }
             if (HoldsTiedCoil)
             {
                 var heldId = ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
@@ -188,6 +202,14 @@ namespace RopeWerks
         {
             if (e.Handled || e.Button != EnumMouseButton.Right || !capi.Input.MouseGrabbed && !Forced || capi.World.Player?.Entity == null) return;
             Look();
+            bool alt = AltDown;
+            if (alt && HeldRopeId is { } heldForWrap && capi.World.Player.Entity.BlockSelection is { Position: not null, Face: not null } bSel)
+            {
+                var h = bSel.HitPosition ?? new Vec3d(.5, .5, .5);
+                e.Handled = true;
+                net.SendPacket(new RopeDeed { Rope = heldForWrap.ToString("N"), What = RopeAct.WrapPost, BlockX = bSel.Position.X, BlockY = bSel.Position.Y, BlockZ = bSel.Position.Z, BlockDim = bSel.Position.dimension, FaceIndex = bSel.Face.Index, HitX = (float)h.X, HitY = (float)h.Y, HitZ = (float)h.Z });
+                return;
+            }
             if (aimedHookRope != null && ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } heldForHook)
             {
                 e.Handled = true;
@@ -203,6 +225,11 @@ namespace RopeWerks
             if (Aimed == null) return;
             var c = capi.World.Player.Entity.Controls; bool ctrl = capi.Input.KeyboardKeyStateRaw[(int)GlKeys.ControlLeft] || c.CtrlKey;
             e.Handled = true;
+            if (alt && End != 0 && !RopeSystem.IsHarpoonRope(Aimed) && !RopeSystem.OnWinch(Aimed) && !Aimed.Spec.Straight && Aimed.Spec.Grip != RopeGrip.Ladder && At.Tie is RopeTie.World or RopeTie.Body)
+            {
+                Send(c.ShiftKey || c.Sneak ? RopeAct.UnwrapTurn : RopeAct.WrapTurn);
+                return;
+            }
             if (End != 0 && HoldsHook && !RopeSystem.IsHarpoonRope(Aimed) && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && Aimed.Spec.Grip != RopeGrip.Ladder)
             {
                 Send(RopeAct.FitHook);
@@ -275,14 +302,27 @@ namespace RopeWerks
         string Text()
         {
             string L(string k, params object[] a) => Lang.Get("ropewerks:" + k, a);
+            if (aimedPulley) return L("hint-pulley-reeve");
             if (aimedHookRope != null)
             {
                 int hooked = HookOps.CountHookedToRope(atlas, aimedHookRope.Id, aimedHookEndB);
                 return hooked >= HookOps.MaxRopes ? L("hook-full") : L("hint-clip-hook", hooked, HookOps.MaxRopes);
             }
             if (aimedCloth != null) return L("hint-tie-cloth");
+            if (aimedWrapPost) return L("hint-wrap-post");
             if (Aimed == null) return atlas.Climbing != null ? L(HeldTrolley != null ? "hint-ziplining" : "hint-climbing") : "";
             var name = L("hint-rope", Name(Aimed), Aimed.Length.ToString("0.#"), (Aimed.Tension / 9.81).ToString("0"), Math.Round(Aimed.Strain * 100).ToString("0"));
+            if (!Aimed.Spec.Chain && Aimed.Spec.Grip != RopeGrip.Ladder && Aimed.EffectiveBreaks < Aimed.Spec.Breaks - 1.0)
+            {
+                double effRatio = Aimed.EffectiveBreaks / Aimed.Spec.Breaks;
+                name += " " + L(effRatio >= 0.9 ? "hint-spliced-tag" : "hint-knotted-tag", Math.Round(effRatio * 100).ToString("0"));
+            }
+            int capTurns = RopeSystem.TotalCapstanTurns(Aimed, End != 1);
+            if (capTurns > 0)
+            {
+                double capHoldKg = Math.Max(RopeSystem.Untie, RopeSystem.Pull * RopeEnd.CapstanMultiplier(capTurns, Aimed.Spec.Chain)) / 9.81;
+                name += " — " + L("hint-capstan-turns", capTurns, capHoldKg.ToString("0"));
+            }
             bool ladder = Aimed.Spec.Grip == RopeGrip.Ladder;
             bool foreignLadder = IsForeignLadder(capi, Aimed);
             bool harpoon = RopeSystem.IsHarpoonRope(Aimed);

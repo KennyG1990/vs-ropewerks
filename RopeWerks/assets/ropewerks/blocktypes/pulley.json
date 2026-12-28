@@ -1,0 +1,38 @@
+{
+	code: "pulley",
+	class: "RopeWerks.Pulley",
+	variantgroups: [ { code: "side", states: ["down", "up", "north", "east", "south", "west"] } ],
+	creativeinventory: { "general": ["*-down"], "mechanics": ["*-down"], "ropewerks": ["*-down"] },
+	blockmaterial: "Wood",
+	materialDensity: 250,
+	resistance: 3.5,
+	maxstacksize: 16,
+	lightAbsorption: 0,
+	sidesolid: { all: false }, sideopaque: { all: false }, sideao: { all: false },
+	shapeByType: {
+		"*-up": { base: "ropewerks:block/pulley", rotateX: 0 },
+		"*-down": { base: "ropewerks:block/pulley", rotateX: 180 },
+		"*-north": { base: "ropewerks:block/pulley", rotateX: 270 },
+		"*-south": { base: "ropewerks:block/pulley", rotateX: 90 },
+		"*-east": { base: "ropewerks:block/pulley", rotateZ: 270 },
+		"*-west": { base: "ropewerks:block/pulley", rotateZ: 90 }
+	},
+	collisionSelectionBoxesByType: {
+		"*-up": [ { x1: 0.22, y1: 0, z1: 0.22, x2: 0.78, y2: 0.78, z2: 0.78 } ],
+		"*-down": [ { x1: 0.22, y1: 0.22, z1: 0.22, x2: 0.78, y2: 1.0, z2: 0.78 } ],
+		"*-north": [ { x1: 0.22, y1: 0.22, z1: 0.22, x2: 0.78, y2: 0.78, z2: 1.0 } ],
+		"*-south": [ { x1: 0.22, y1: 0.22, z1: 0, x2: 0.78, y2: 0.78, z2: 0.78 } ],
+		"*-east": [ { x1: 0, y1: 0.22, z1: 0.22, x2: 0.78, y2: 0.78, z2: 0.78 } ],
+		"*-west": [ { x1: 0.22, y1: 0.22, z1: 0.22, x2: 1.0, y2: 0.78, z2: 0.78 } ]
+	},
+	textures: {
+		"wood": { base: "game:block/wood/debarked/oak" },
+		"iron": { base: "game:block/metal/sheet/iron1" },
+		"dark": { base: "game:block/metal/ingot/iron" }
+	},
+	drops: [ { type: "block", code: "pulley-down", quantity: { avg: 1 } } ],
+	attributes: { atlasMass: 20, atlasLeaky: true, atlasHook: false, handbook: { groupBy: ["pulley-*"] } },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.55 },
+	sounds: { place: "game:block/planks", walk: "game:walk/wood", break: "game:block/planks", hit: "game:block/anvil" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}

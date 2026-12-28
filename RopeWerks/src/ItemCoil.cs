@@ -14,7 +14,7 @@ namespace RopeWerks
     /// <summary>A coil of rope or chain, or a rolled-up rope ladder. While one end is tied, what is left of the coil stays in the hand and pays out by itself.</summary>
     public sealed class ItemCoil : Item
     {
-        public const string Blocks = "blocks", Tied = "rope", Strands = "strands";
+        public const string Blocks = "blocks", Tied = "rope", Strands = "strands", Spliced = "spliced";
         /// <summary>Laid together, strands bear a tenth less than each by itself would.</summary>
         public const int MostStrands = 3; const double Twist = .9;
         public const double Longest = 100;
@@ -36,7 +36,15 @@ namespace RopeWerks
 
         public static double LengthOf(ItemStack s) => s == null ? 0 : s.Attributes.GetDouble(Blocks, 10);
         public static Guid? RopeOf(ItemStack s) => s?.Collectible is ItemCoil && Guid.TryParse(s.Attributes.GetString(Tied), out var id) ? id : null;
-        public ItemStack Roll(double blocks, int strands = 1) { var s = new ItemStack(this); s.Attributes.SetDouble(Blocks, Math.Round(blocks, 1)); if (strands > 1) s.Attributes.SetInt(Strands, strands); return s; }
+        public static bool IsSpliced(ItemStack s) => s?.Collectible is ItemCoil c && !c.Ladder && !c.Spec.Chain && s.Attributes.GetBool(Spliced);
+        public ItemStack Roll(double blocks, int strands = 1, bool spliced = false)
+        {
+            var s = new ItemStack(this);
+            s.Attributes.SetDouble(Blocks, Math.Round(blocks, 1));
+            if (strands > 1) s.Attributes.SetInt(Strands, strands);
+            if (spliced && !Ladder && !Spec.Chain) s.Attributes.SetBool(Spliced, true);
+            return s;
+        }
 
         public static int StrandsOf(ItemStack s) => Math.Clamp(s?.Attributes.GetInt(Strands, 1) ?? 1, 1, MostStrands);
         /// <summary>Of how many strands a rope in the world is. It weighs as much as they do.</summary>
@@ -56,9 +64,10 @@ namespace RopeWerks
             if (!firstEvent || (byEntity as EntityPlayer)?.Player is not { } player) return;
             bool held = RopeOf(slot.Itemstack) != null;
             bool far = held && blockSel != null && !InReach(byEntity, blockSel);
-            if (blockSel != null && !far && !(held && byEntity.Controls.Sneak))
+            bool onPulley = blockSel != null && api.World.BlockAccessor.GetBlock(blockSel.Position) is BlockPulley;
+            if (blockSel != null && !far && (!(held && byEntity.Controls.Sneak) || onPulley))
             {
-                if (api is ICoreServerAPI) api.ModLoader.GetModSystem<RopeSystem>().Tie((IServerPlayer)player, slot, blockSel);
+                if (api is ICoreServerAPI) api.ModLoader.GetModSystem<RopeSystem>().Tie((IServerPlayer)player, slot, blockSel, onPulley && (byEntity.Controls.Sneak || byEntity.Controls.ShiftKey));
                 byEntity.Attributes.SetInt("ropeaim", 0);
                 return;
             }
@@ -107,21 +116,40 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ what it says about itself
 
-        public override string GetHeldItemName(ItemStack s) => Lang.Get(StrandsOf(s) > 1 ? "ropewerks:coil-name-strands" : "ropewerks:coil-name", base.GetHeldItemName(s), LengthOf(s).ToString("0.#"), StrandsOf(s));
+        public override string GetHeldItemName(ItemStack s)
+        {
+            bool spliced = IsSpliced(s);
+            string key = StrandsOf(s) > 1
+                ? (spliced ? "ropewerks:coil-name-strands-spliced" : "ropewerks:coil-name-strands")
+                : (spliced ? "ropewerks:coil-name-spliced" : "ropewerks:coil-name");
+            return Lang.Get(key, base.GetHeldItemName(s), LengthOf(s).ToString("0.#"), StrandsOf(s));
+        }
 
         public override void GetHeldItemInfo(ItemSlot inSlot, StringBuilder dsc, IWorldAccessor world, bool withDebugInfo)
         {
             base.GetHeldItemInfo(inSlot, dsc, world, withDebugInfo);
             double len = LengthOf(inSlot.Itemstack); var spec = SpecOf(inSlot.Itemstack);
             dsc.AppendLine(Lang.Get("ropewerks:info-length", len.ToString("0.#")));
-            dsc.AppendLine(Lang.Get("ropewerks:info-strength", (spec.Breaks / 9810).ToString("0.#")));
+            double tons = spec.Breaks / 9810;
+            if (!Ladder && !Spec.Chain)
+            {
+                bool spliced = IsSpliced(inSlot.Itemstack);
+                double eff = tons * (spliced ? RopeSystem.SplicedEfficiency : RopeSystem.KnottedEfficiency);
+                dsc.AppendLine(Lang.Get(spliced ? "ropewerks:info-strength-spliced" : "ropewerks:info-strength-knotted", eff.ToString("0.##"), tons.ToString("0.#")));
+            }
+            else dsc.AppendLine(Lang.Get("ropewerks:info-strength", tons.ToString("0.#")));
             dsc.AppendLine(Lang.Get("ropewerks:info-weight", (len * spec.KgPerBlock).ToString("0.#")));
             if (!Ladder && !Spec.Chain && StrandsOf(inSlot.Itemstack) < MostStrands) dsc.AppendLine(Lang.Get("ropewerks:info-strands"));
         }
 
         // ------------------------------------------------------------ longer and shorter
 
-        public override bool MatchesForCrafting(ItemStack inputStack, IRecipeBase recipe, IRecipeIngredient ingredient) => RopeOf(inputStack) == null && base.MatchesForCrafting(inputStack, recipe, ingredient);
+        public override bool MatchesForCrafting(ItemStack inputStack, IRecipeBase recipe, IRecipeIngredient ingredient)
+        {
+            if (RopeOf(inputStack) != null) return false;
+            if (recipe?.Name?.Path is { } rpath && rpath.StartsWith("splice") && (Ladder || Spec.Chain || IsSpliced(inputStack))) return false;
+            return base.MatchesForCrafting(inputStack, recipe, ingredient);
+        }
 
         public override void OnCreatedByCrafting(ItemSlot[] all, ItemSlot outputSlot, IRecipeBase byRecipe)
         {
@@ -132,6 +160,15 @@ namespace RopeWerks
             if (how.StartsWith("short-") && int.TryParse(how.Substring(6), out int tenths)) { outputSlot.Itemstack.Attributes.SetDouble(Blocks, tenths / 10.0); return; }
             var coils = all.Where(s => s.Itemstack?.Collectible is ItemCoil).Select(s => s.Itemstack).ToList(); var from = coils.Select(LengthOf).ToList();
             if (from.Count == 0) return;
+            if (how.StartsWith("splice"))
+            {
+                if (coils.Count != 1 || Ladder || Spec.Chain || IsSpliced(coils[0])) { outputSlot.Itemstack = null; return; }
+                outputSlot.Itemstack.Attributes.SetDouble(Blocks, Math.Round(from[0], 1));
+                int spStrands = StrandsOf(coils[0]);
+                if (spStrands > 1) outputSlot.Itemstack.Attributes.SetInt(Strands, spStrands);
+                outputSlot.Itemstack.Attributes.SetBool(Spliced, true);
+                return;
+            }
             if (how.StartsWith("lay"))
             {
                 // Side by side they have to be equally long, or some of it would be lost.
@@ -144,6 +181,8 @@ namespace RopeWerks
             double each = Math.Floor(from.Sum() / Math.Max(1, outputSlot.Itemstack.StackSize) * 10 + 1e-6) / 10;
             if (each > Longest || each < .5) { outputSlot.Itemstack = null; return; }
             outputSlot.Itemstack.Attributes.SetDouble(Blocks, each); if (strands > 1) outputSlot.Itemstack.Attributes.SetInt(Strands, strands);
+            // Joining two eye-spliced coils keeps eye-splices on the outer ends; cutting a coil in half leaves raw cut ends.
+            if (how.StartsWith("join") && coils.All(IsSpliced)) outputSlot.Itemstack.Attributes.SetBool(Spliced, true);
         }
     }
 }

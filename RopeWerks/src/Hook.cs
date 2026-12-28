@@ -19,6 +19,8 @@ namespace RopeWerks
         public const int MaxRopes = 4;
         public const string HookAToken = "hookA";
         public const string HookBToken = "hookB";
+        public const string SpliceAToken = "spliceA";
+        public const string SpliceBToken = "spliceB";
 
         public static bool HasToken(string note, string token)
         {
@@ -51,6 +53,7 @@ namespace RopeWerks
         }
 
         public static bool HasHook(IRope r, bool endB) => r != null && HasToken(r.Note, endB ? HookBToken : HookAToken);
+        public static bool HasSplice(IRope r, bool endB) => r != null && HasToken(r.Note, endB ? SpliceBToken : SpliceAToken);
         public static bool IsHookItem(ItemStack stack) => stack?.Block is BlockHook;
 
         public static ItemStack MakeHookStack(IWorldAccessor world, int count = 1)
