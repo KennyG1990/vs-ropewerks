@@ -27,4 +27,4 @@ RopeWerks and Horizons & Hulls never need each other. When both are there they w
 
 For players: [the rigging manual](rigging-manual.md) in the handbook, true to the real craft.
 
-How ropes behave is described with the physics: [Ropes](https://github.com/KennyG1990/vs-atlas-core/blob/hull-physics/docs/design/ropes.md).
+How ropes behave is described with the physics: [Ropes](https://github.com/KennyG1990/vs-atlas-core/blob/main/docs/design/ropes.md).
