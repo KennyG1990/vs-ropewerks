@@ -63,6 +63,19 @@ namespace RopeWerks
             handling = EnumHandHandling.PreventDefault;
             if (!firstEvent || (byEntity as EntityPlayer)?.Player is not { } player) return;
             bool held = RopeOf(slot.Itemstack) != null;
+            if (!Ladder && entitySel?.Entity is { Alive: true } target && !(target is EntityPlayer) && !(held && byEntity.Controls.Sneak)
+                && (target.WatchedAttributes.GetBool("atlasHarnessed") || blockSel == null))
+            {
+                var atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
+                var eye = (atlas?.PosInWorld(byEntity) ?? byEntity.Pos).XYZ.Add(byEntity.LocalEyePos.X, byEntity.LocalEyePos.Y, byEntity.LocalEyePos.Z);
+                double hy = target.WatchedAttributes.GetDouble("atlasHitchY", 0.9);
+                if (target.Pos.XYZ.AddCopy(0, hy, 0).DistanceTo(eye) < RopeSystem.Reach)
+                {
+                    if (api is ICoreServerAPI) api.ModLoader.GetModSystem<RopeSystem>().TieToEntity((IServerPlayer)player, slot, target);
+                    byEntity.Attributes.SetInt("ropeaim", 0);
+                    return;
+                }
+            }
             bool far = held && blockSel != null && !InReach(byEntity, blockSel);
             bool onPulley = blockSel != null && api.World.BlockAccessor.GetBlock(blockSel.Position) is BlockPulley;
             if (blockSel != null && !far && (!(held && byEntity.Controls.Sneak) || onPulley))
