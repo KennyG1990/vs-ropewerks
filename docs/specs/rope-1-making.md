@@ -3,7 +3,7 @@ id: ROPE-1
 title: Rope making: any length, cut it anywhere, and stronger rope from more strands
 ---
 
-Requested on 2026-12-25: "Can you like reinforce rope with different types of fibers? [...] you should be able to like make the rope a certain length [...] it uses less material to make short rope. Maybe you can like cut the rope off [...] one giant rope, put it down on the ground, cut it in half. Now you have two different ropes."
+Rope can be reinforced with different fibers and cut to length. Material cost scales with length.
 
 The ropes themselves come first: KennyG1990/vs-atlas-core#46.
 
