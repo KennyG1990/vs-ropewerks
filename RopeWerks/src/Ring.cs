@@ -64,6 +64,7 @@ namespace RopeWerks
         }
 
         public static bool IsRingOrAnchor(Block b) => b is BlockRing or BlockAnchor;
+        public static bool IsLoadHardware(Block b) => b is BlockRing or BlockAnchor or BlockPulley;
 
         /// <summary>
         /// Server/client mass &amp; displacement matching AtlasCore Weights.Of + Matter.Density directly (zero drift).
@@ -112,6 +113,15 @@ namespace RopeWerks
             var b = ba.GetBlock(pos, BlockLayersAccess.Solid);
             if (b is BlockAnchor) return true;
             if (b is BlockRing br) return CollectRingLoadAshore(world, atlas, pos, br.Side) != null;
+            if (b is BlockPulley bp)
+            {
+                var hostPos = pos.AddCopy(bp.Side.Opposite);
+                if (ba.GetChunkAtBlockPos(hostPos) == null) return true;
+                pos = hostPos;
+                b = ba.GetBlock(pos, BlockLayersAccess.Solid);
+                if (b is BlockAnchor) return true;
+                if (b is BlockRing hbr) return CollectRingLoadAshore(world, atlas, pos, hbr.Side) != null;
+            }
             if (IsFree(b) || IsEarthOrFoliage(b) || IsShipStructure(b)) return false;
 
             // Mirror CollectRingLoadAshore's grouping predicate so adjacent wooden walls/floors never crowd out
@@ -240,10 +250,12 @@ namespace RopeWerks
                     if (IsShipStructure(nb)) continue;
 
                     bool include;
-                    if (IsRingOrAnchor(nb))
+                    if (IsLoadHardware(nb))
                     {
-                        // Include companion rings bolted to this same load, or anchors attached directly.
-                        include = nb is BlockRing br ? np.AddCopy(br.Side.Opposite).Equals(p) : true;
+                        // Include companion rings and pulleys bolted to this same load, or anchors attached directly.
+                        include = nb is BlockRing br ? np.AddCopy(br.Side.Opposite).Equals(p)
+                            : nb is BlockPulley bp ? np.AddCopy(bp.Side.Opposite).Equals(p)
+                            : true;
                     }
                     else if (rockMode)
                     {
@@ -265,12 +277,12 @@ namespace RopeWerks
 
                     visited.Add(np);
                     result.Add(np);
-                    if (!IsRingOrAnchor(nb)) payloadCount++;
+                    if (!IsLoadHardware(nb)) payloadCount++;
                     if (payloadCount > MaxPayloadBlocks || result.Count > MaxTotalBlocks)
                     {
                         // If a freestanding single stone block (no horizontal rock neighbors) is simply resting on top
                         // of a stone quay or rocky seabed with a ring bolted to its top, lift just that stone + ring
-                        // rather than fusing it permanently into the seabed. Walls and cliff faces still stay fixed!
+                        // (plus any pulleys bolted onto that stone) rather than fusing it permanently into the seabed.
                         if (rockMode && ringSide == BlockFacing.UP)
                         {
                             bool hasHorizRock = false;
@@ -281,7 +293,21 @@ namespace RopeWerks
                                 var hb = ba.GetBlock(hPos, BlockLayersAccess.Solid);
                                 if (IsRock(hb)) { hasHorizRock = true; break; }
                             }
-                            if (!hasHorizRock) return new List<BlockPos> { ringPos.Copy(), hostPos.Copy() };
+                            if (!hasHorizRock)
+                            {
+                                var solo = new List<BlockPos> { ringPos.Copy(), hostPos.Copy() };
+                                foreach (var f in BlockFacing.ALLFACES)
+                                {
+                                    var hp = hostPos.AddCopy(f);
+                                    if (hp.Equals(ringPos) || ba.GetChunkAtBlockPos(hp) == null) continue;
+                                    var hb = ba.GetBlock(hp, BlockLayersAccess.Solid);
+                                    if (hb is BlockPulley hbp && hp.AddCopy(hbp.Side.Opposite).Equals(hostPos) && SameClaimBorder(world, ringPos, hp))
+                                        solo.Add(hp);
+                                    else if (hb is BlockRing hbr && hp.AddCopy(hbr.Side.Opposite).Equals(hostPos) && SameClaimBorder(world, ringPos, hp))
+                                        solo.Add(hp);
+                                }
+                                return solo;
+                            }
                         }
                         return null;
                     }
@@ -331,8 +357,10 @@ namespace RopeWerks
                     if (IsFree(nb) || IsEarthOrFoliage(nb) || IsShipStructure(nb)) continue;
 
                     bool include;
-                    if (IsRingOrAnchor(nb))
-                        include = nb is BlockRing br ? np.AddCopy(br.Side.Opposite).Equals(p) : true;
+                    if (IsLoadHardware(nb))
+                        include = nb is BlockRing br ? np.AddCopy(br.Side.Opposite).Equals(p)
+                            : nb is BlockPulley bp ? np.AddCopy(bp.Side.Opposite).Equals(p)
+                            : true;
                     else if (rockMode)
                         include = IsRock(nb);
                     else if (containerMode)
@@ -346,7 +374,7 @@ namespace RopeWerks
                     if (!include) continue;
                     visited.Add((np.X, np.Y, np.Z));
                     result.Add(np);
-                    if (!IsRingOrAnchor(nb)) payloadCount++;
+                    if (!IsLoadHardware(nb)) payloadCount++;
                     if (payloadCount > MaxPayloadBlocks || result.Count > MaxTotalBlocks || result.Count >= ship.BlockCount) return null;
                     queue.Enqueue(np);
                 }
@@ -451,10 +479,51 @@ namespace RopeWerks
                 return e.Tie == RopeTie.World && set.Contains((e.Cell.X, e.Cell.Y, e.Cell.Z));
             }
 
+            Vec3d WorldOfEnd(IRope r, RopeEnd e, bool fallbackEndB)
+            {
+                if (e != null)
+                {
+                    if (e.Tie == RopeTie.World) return e.At;
+                    if (e.Tie == RopeTie.Body && atlas.GetBody(e.BodyId) is { } b) return b.LocalToWorld(e.At);
+                    if (e.Tie == RopeTie.Cloth && atlas.GetCloth(e.ClothId) is { } c) return c.CornerAt(e.Corner);
+                    if (e.Tie == RopeTie.Hook && atlas.GetRope(e.HookRopeId) is { } pr) return pr.PointAt(e.HookEndB ? pr.Length : 0);
+                }
+                return r.PointAt(fallbackEndB ? r.Length : 0);
+            }
+
             double px = 0, py = 0, pz = 0;
             bool anyTied = false, releasingWinch = false;
             foreach (var r in atlas.Ropes)
             {
+                var guides = r.Guides;
+                if (guides is { Count: > 0 })
+                {
+                    int spans = guides.Count + 1;
+                    bool ropeTouchesLoad = false;
+                    for (int j = 0; j < spans; j++)
+                    {
+                        var e0 = j == 0 ? r.A : guides[j - 1].At;
+                        var e1 = j == spans - 1 ? r.B : guides[j].At;
+                        bool in0 = MatchEnd(e0), in1 = MatchEnd(e1);
+                        if (in0 == in1) continue;
+                        ropeTouchesLoad = true;
+                        if (r.Tension <= 1.0) continue;
+                        Vec3d p0 = WorldOfEnd(r, e0, false), p1 = WorldOfEnd(r, e1, true);
+                        Vec3d gDir = in0 ? (p1 - p0) : (p0 - p1);
+                        double gLen = gDir.Length();
+                        if (gLen < 1e-4) continue;
+                        double gScale = r.Tension / gLen;
+                        px += gDir.X * gScale;
+                        py += gDir.Y * gScale;
+                        pz += gDir.Z * gScale;
+                    }
+                    if (!ropeTouchesLoad) continue;
+                    anyTied = true;
+                    if (RopeSystem.OnWinch(r) && WinchEntity.Of(api, atlas, r) is { Gear: < 0 })
+                        releasingWinch = true;
+                    continue;
+                }
+
                 bool aIn = MatchEnd(r.A), bIn = MatchEnd(r.B);
                 if (aIn == bIn) continue; // neither end or both ends on this same load
                 anyTied = true;

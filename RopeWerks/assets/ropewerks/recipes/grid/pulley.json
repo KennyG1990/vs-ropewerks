@@ -1,0 +1,38 @@
+[
+ {
+  "ingredientPattern": "_R_,PIP,WHW",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "R": {
+    "type": "item",
+    "code": "game:rod-iron"
+   },
+   "P": {
+    "type": "item",
+    "code": "game:plank-*"
+   },
+   "I": {
+    "type": "item",
+    "code": "game:metalplate-iron"
+   },
+   "W": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-iron"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 5
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "pulley-down",
+   "quantity": 2
+  }
+ }
+]

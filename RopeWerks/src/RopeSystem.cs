@@ -11,7 +11,7 @@ using Vintagestory.API.Server;
 
 namespace RopeWerks
 {
-    public enum RopeAct { TakeEnd, HaulIn, LetOut, CoilUp, Cut, TieCloth, FitHook, ClipToHook, UnclipHook }
+    public enum RopeAct { TakeEnd, HaulIn, LetOut, CoilUp, Cut, TieCloth, FitHook, ClipToHook, UnclipHook, WrapTurn, UnwrapTurn, WrapPost }
 
     [ProtoContract]
     public sealed class RopeDeed
@@ -25,6 +25,14 @@ namespace RopeWerks
         [ProtoMember(6)] public int Corner;
         [ProtoMember(7)] public string TargetRope;
         [ProtoMember(8)] public bool TargetEndB;
+        [ProtoMember(9)] public int BlockX;
+        [ProtoMember(10)] public int BlockY;
+        [ProtoMember(11)] public int BlockZ;
+        [ProtoMember(12)] public int FaceIndex;
+        [ProtoMember(13)] public float HitX;
+        [ProtoMember(14)] public float HitY;
+        [ProtoMember(15)] public float HitZ;
+        [ProtoMember(16)] public int BlockDim;
     }
 
     /// <summary>Server side: tying, throwing, hauling in and coiling up. How the rope then behaves is Atlas Core's business.</summary>
@@ -32,6 +40,8 @@ namespace RopeWerks
     {
         /// <summary>What one person can pull on a rope, and what they can still untie, in newtons.</summary>
         public const double Pull = 700, Untie = 1500;
+        /// <summary>Strength efficiency of knotted vs eye-spliced fiber ropes (chains and winch drums keep 1.0).</summary>
+        public const double KnottedEfficiency = 0.65, SplicedEfficiency = 0.95;
         /// <summary>How far a hand reaches for a rope, also in creative mode, where the game lets you click things a hundred blocks away.</summary>
         public const double Reach = 5.5;
 
@@ -47,7 +57,7 @@ namespace RopeWerks
         {
             api.RegisterItemClass("RopeWerks.Coil", typeof(ItemCoil));
             api.RegisterItemClass("RopeWerks.Trolley", typeof(ItemTrolley));
-            api.RegisterBlockClass("RopeWerks.Winch", typeof(BlockWinch)); api.RegisterBlockEntityClass("RopeWerks.Winch", typeof(WinchEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.WinchPower", typeof(WinchPower)); api.RegisterBlockClass("RopeWerks.Hinge", typeof(BlockHinge)); api.RegisterBlockEntityClass("RopeWerks.Hinge", typeof(HingeEntity)); api.RegisterBlockClass("RopeWerks.Ring", typeof(BlockRing)); api.RegisterBlockEntityClass("RopeWerks.Ring", typeof(RingEntity)); api.RegisterBlockClass("RopeWerks.Anchor", typeof(BlockAnchor)); api.RegisterBlockEntityClass("RopeWerks.Anchor", typeof(AnchorEntity)); api.RegisterBlockClass("RopeWerks.Hook", typeof(BlockHook));
+            api.RegisterBlockClass("RopeWerks.Winch", typeof(BlockWinch)); api.RegisterBlockEntityClass("RopeWerks.Winch", typeof(WinchEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.WinchPower", typeof(WinchPower)); api.RegisterBlockClass("RopeWerks.Hinge", typeof(BlockHinge)); api.RegisterBlockEntityClass("RopeWerks.Hinge", typeof(HingeEntity)); api.RegisterBlockClass("RopeWerks.Ring", typeof(BlockRing)); api.RegisterBlockEntityClass("RopeWerks.Ring", typeof(RingEntity)); api.RegisterBlockClass("RopeWerks.Anchor", typeof(BlockAnchor)); api.RegisterBlockEntityClass("RopeWerks.Anchor", typeof(AnchorEntity)); api.RegisterBlockClass("RopeWerks.Hook", typeof(BlockHook)); api.RegisterBlockClass("RopeWerks.Pulley", typeof(BlockPulley));
             api.Network.RegisterChannel("ropewerks").RegisterMessageType<RopeDeed>();
         }
 
@@ -68,9 +78,13 @@ namespace RopeWerks
                     if (!string.IsNullOrEmpty(hTok) && !IsHarpoonRope(b))
                         b.Note = string.IsNullOrEmpty(b.Note) ? hTok : hTok + ";" + b.Note;
                 }
-                // Winch drum and hookB belong to original end B -> transfer to b; hookA stays on a.
+                // Winch drum, hookB and spliceB belong to original end B -> transfer to b; hookA and spliceA stay on a; freshly cut/snapped ends have no splice.
                 if (HookOps.HasToken(a.Note, WinchEntity.Mark)) { a.Note = HookOps.RemoveToken(a.Note, WinchEntity.Mark); b.Note = HookOps.AddToken(b.Note, WinchEntity.Mark); }
                 if (HookOps.HasToken(a.Note, HookOps.HookBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.HookBToken); b.Note = HookOps.AddToken(b.Note, HookOps.HookBToken); }
+                if (HookOps.HasToken(a.Note, HookOps.SpliceBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.SpliceBToken); b.Note = HookOps.AddToken(b.Note, HookOps.SpliceBToken); }
+                // Severed rope halves with a freshly cut/snapped loose end slip off sheaves/posts: clear orphaned guides cleanly.
+                if (a.Guides.Count > 0 && (a.A.Tie == RopeTie.Loose || a.B.Tie == RopeTie.Loose)) Atlas.ClearRopeGuides(a.Id);
+                if (b.Guides.Count > 0 && (b.A.Tie == RopeTie.Loose || b.B.Tie == RopeTie.Loose)) Atlas.ClearRopeGuides(b.Id);
                 // If RopeYard.Break is about to prune a < 0.6 b loose stump, recover any fitted lifting hook(s) on that stump.
                 void DropStumpHooks(IRope bit, Vec3d dropAt)
                 {
@@ -101,7 +115,7 @@ namespace RopeWerks
         ItemCoil ItemOf(IRope r) => sapi.World.GetItem(new AssetLocation(r.Spec.Kind)) as ItemCoil;
 
         /// <summary>What a click on a block ties to: the block itself, or the ship it is part of.</summary>
-        RopeEnd EndAt(IServerPlayer by, BlockSelection sel)
+        RopeEnd EndAt(IServerPlayer by, BlockSelection sel, bool forPulleySheave = false)
         {
             var n = sel.Face.Normalf; var hit = sel.HitPosition ?? new Vec3d(.5, .5, .5);
             // A rope is thick: closer to the wall, and what hangs down along it would never come to rest.
@@ -110,6 +124,7 @@ namespace RopeWerks
             if (block == null || block.Id == 0 || block.GetCollisionBoxes(sapi.World.BlockAccessor, sel.Position) is not { Length: > 0 }) { Tell(by, "cannot-tie"); return null; }
             if (block is BlockRing ringBlock) on = ringBlock.KnotOffset();
             else if (block is BlockHook hookBlock) on = hookBlock.KnotOffset();
+            else if (block is BlockPulley pulleyBlock) on = forPulleySheave ? pulleyBlock.SheaveOffset() : pulleyBlock.BecketOffset();
             else if (block is BlockAnchor) on = BlockAnchor.KnotOffset.Clone();
             float facing = (float)Math.Atan2(-n.X, n.Z);
             if (n.X == 0 && n.Z == 0) facing = by.Entity.Pos.Yaw;
@@ -137,33 +152,102 @@ namespace RopeWerks
 
         Vec3d Where(RopeEnd e) => e.Tie == RopeTie.Body ? Atlas.GetBody(e.BodyId)?.LocalToWorld(e.At) : e.Tie == RopeTie.World ? e.At : e.Tie == RopeTie.Cloth ? Atlas.GetCloth(e.ClothId)?.CornerAt(e.Corner) : e.Tie == RopeTie.Hook && Atlas.GetRope(e.HookRopeId) is { } hr ? hr.PointAt(e.HookEndB ? hr.Length : 0) : null;
 
-        public void Tie(IServerPlayer by, ItemSlot slot, BlockSelection sel)
+        /// <summary>Total polyline distance through all active pulley/capstan guides from the fixed end to <paramref name="dest"/>.</summary>
+        double PathLength(IRope r, Vec3d dest, bool toEndA = false)
         {
-            if (slot.Itemstack?.Collectible is not ItemCoil coil || Atlas == null || EndAt(by, sel) is not { } end) return;
+            var guides = r.Guides;
+            if (guides is not { Count: > 0 })
+            {
+                var from = toEndA ? (Where(r.B) ?? r.PointAt(r.Length)) : (Where(r.A) ?? r.PointAt(0));
+                return from.DistanceTo(dest);
+            }
+            double total = 0;
+            if (toEndA)
+            {
+                var prev = dest;
+                for (int i = 0; i < guides.Count; i++)
+                {
+                    if (Where(guides[i].At) is not { } gp) continue;
+                    total += prev.DistanceTo(gp);
+                    prev = gp;
+                }
+                total += prev.DistanceTo(Where(r.B) ?? r.PointAt(r.Length));
+            }
+            else
+            {
+                var prev = Where(r.A) ?? r.PointAt(0);
+                for (int i = 0; i < guides.Count; i++)
+                {
+                    if (Where(guides[i].At) is not { } gp) continue;
+                    total += prev.DistanceTo(gp);
+                    prev = gp;
+                }
+                total += prev.DistanceTo(dest);
+            }
+            return total;
+        }
+
+        /// <summary>Total capstan turns active at an end (end post turns + any intermediate capstan post guides, clamped to 4).</summary>
+        public static int TotalCapstanTurns(IRope r, bool endB)
+        {
+            if (r == null) return 0;
+            int n = endB ? r.B.Turns : r.A.Turns;
+            var guides = r.Guides;
+            if (guides != null)
+                for (int i = 0; i < guides.Count; i++) n += guides[i].Turns;
+            return Math.Clamp(n, 0, 4);
+        }
+
+        public void Tie(IServerPlayer by, ItemSlot slot, BlockSelection sel, bool tiePulleyBecket = false)
+        {
+            if (slot.Itemstack?.Collectible is not ItemCoil coil || Atlas == null) return;
             var targetBlock = sapi.World.BlockAccessor.GetBlock(sel.Position);
+            bool held = ItemCoil.RopeOf(slot.Itemstack) != null;
+            bool reevePulley = held && targetBlock is BlockPulley && !tiePulleyBecket;
+            if (EndAt(by, sel, forPulleySheave: reevePulley) is not { } end) return;
             double full = ItemCoil.LengthOf(slot.Itemstack); var at = Where(end); if (at == null) return;
+            bool fiber = !coil.Spec.Chain && !coil.Ladder;
             if (ItemCoil.RopeOf(slot.Itemstack) is { } id)
             {
                 // Its rope was coiled up or torn from the hand a moment ago: there is nothing left here to tie.
                 if (Atlas.GetRope(id) is not { } rope || !InHandOf(rope, by)) { Forget(by, id); return; }
-                bool hookedClip = (targetBlock is BlockRing && HookOps.HasHook(rope, !OnWinch(rope))) || targetBlock is BlockHook;
-                if (OnWinch(rope))
+                bool onWinch = OnWinch(rope);
+                if (reevePulley)
+                {
+                    double farPulley = PathLength(rope, at, onWinch);
+                    if (farPulley > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), farPulley.ToString("0.#")); return; }
+                    if (!Atlas.AddRopeGuide(id, new RopeGuide { At = end, Friction = PulleyOps.SheaveFriction, Turns = 0 })) { Tell(by, "pulley-limit"); return; }
+                    double wantLen = Math.Min(rope.Full, Math.Max(rope.Length, farPulley + .35));
+                    if (wantLen > rope.Length + .05) Atlas.SetRopeLength(id, wantLen, rope.Full);
+                    Sound("effect/latch", at);
+                    return;
+                }
+                bool hookedClip = (targetBlock is BlockRing && HookOps.HasHook(rope, !onWinch)) || targetBlock is BlockHook;
+                if (onWinch)
                 {
                     // The other end runs on a drum, which gives as much as it takes.
-                    if (Where(rope.B) is { } drum && drum.DistanceTo(at) > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), drum.DistanceTo(at).ToString("0.#")); return; }
-                    Atlas.TieRope(id, false, end); slot.Itemstack = null; slot.MarkDirty(); Sound(hookedClip ? "effect/latch" : "effect/ropestretch", at); return;
+                    double farW = PathLength(rope, at, true);
+                    if (farW > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), farW.ToString("0.#")); return; }
+                    end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, false) ? SplicedEfficiency : KnottedEfficiency;
+                    Atlas.TieRope(id, false, end);
+                    double wantW = Math.Max(.5, Math.Min(rope.Full, farW * 1.003 + .02));
+                    if (wantW > rope.Length) Atlas.SetRopeLength(id, wantW, rope.Full);
+                    slot.Itemstack = null; slot.MarkDirty(); Sound(hookedClip ? "effect/latch" : "effect/ropestretch", at); return;
                 }
-                double far = rope.PointAt(0).DistanceTo(at);
-                if (Where(rope.A) is { } first) far = first.DistanceTo(at);
+                double far = PathLength(rope, at, false);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return; }
                 double length = Math.Max(.5, Math.Min(rope.Full, far * 1.003 + .02));
                 // Led round a corner or under a hull the way is longer than it looks. Then it stays as long as it was pulled out.
                 if (rope.Tension > 60) length = Math.Max(length, rope.Length);
-                if (Cloth(rope.A) != Cloth(end) && rope.A.Tie is RopeTie.World or RopeTie.Body && length < 24 && Where(rope.A) is { } low)
+                end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, true) ? SplicedEfficiency : KnottedEfficiency;
+                if (rope.Guides.Count == 0 && Cloth(rope.A) != Cloth(end) && rope.A.Tie is RopeTie.World or RopeTie.Body && length < 24 && Where(rope.A) is { } low)
                 {
                     // A stay between a balloon and what hangs from it. It is always tight, so it needs no bends.
                     var s = rope.Spec;
-                    if (Atlas.AddRope(new RopeSpec { Kind = s.Kind, Texture = s.Texture, Thickness = s.Thickness, KgPerBlock = s.KgPerBlock, Breaks = s.Breaks, Stretch = s.Stretch, Chain = s.Chain, Grip = s.Grip, Straight = true }, rope.A, end, length, rope.Full, new[] { low, at }) == null) return;
+                    var madeStay = Atlas.AddRope(new RopeSpec { Kind = s.Kind, Texture = s.Texture, Thickness = s.Thickness, KgPerBlock = s.KgPerBlock, Breaks = s.Breaks, Stretch = s.Stretch, Chain = s.Chain, Grip = s.Grip, Straight = true }, rope.A, end, length, rope.Full, new[] { low, at });
+                    if (madeStay == null) return;
+                    if (HookOps.HasSplice(rope, false)) madeStay.Note = HookOps.AddToken(madeStay.Note, HookOps.SpliceAToken);
+                    if (HookOps.HasSplice(rope, true)) madeStay.Note = HookOps.AddToken(madeStay.Note, HookOps.SpliceBToken);
                     int hc = (HookOps.HasHook(rope, false) ? 1 : 0) + (HookOps.HasHook(rope, true) ? 1 : 0);
                     if (hc > 0) HookOps.GiveHooks(sapi.World, Atlas, by, hc, at);
                     Atlas.RemoveRope(id);
@@ -185,14 +269,37 @@ namespace RopeWerks
             }
             else
             {
+                bool spliced = ItemCoil.IsSpliced(slot.Itemstack);
+                end.KnotFactor = !fiber ? 1.0 : spliced ? SplicedEfficiency : KnottedEfficiency;
                 var made = Atlas.AddRope(coil.SpecOf(slot.Itemstack), end, RopeEnd.InHand(by.Entity.EntityId), Math.Min(full, Math.Max(.6, at.DistanceTo(Atlas.PosInWorld(by.Entity).XYZ.Add(0, 1.1, 0)) * 1.05 + .3)), full);
                 if (made == null) return;
+                if (spliced) made.Note = HookOps.AddToken(HookOps.AddToken(made.Note, HookOps.SpliceAToken), HookOps.SpliceBToken);
                 slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N")); slot.MarkDirty();
                 Sound("effect/ropestretch", at);
                 return;
             }
             slot.Itemstack = null; slot.MarkDirty();
             Sound("effect/ropestretch", at);
+        }
+
+        /// <summary>Wraps a capstan turn (1..4) around a solid post/beam while holding a tied coil or winch line.</summary>
+        public bool WrapPost(IServerPlayer by, ItemSlot slot, BlockSelection sel)
+        {
+            if (by?.Entity == null || !by.Entity.Alive || Atlas == null || sel?.Position == null || sel.Face == null) return false;
+            if (slot?.Itemstack?.Collectible is not ItemCoil || ItemCoil.RopeOf(slot.Itemstack) is not { } id) return false;
+            if (Atlas.GetRope(id) is not { } rope || !InHandOf(rope, by) || rope.Spec.Grip == RopeGrip.Ladder) return false;
+            var blk = sapi.World.BlockAccessor.GetBlock(sel.Position);
+            if (blk is BlockPulley) { Tell(by, "capstan-not-pulley"); return false; }
+            if (EndAt(by, sel) is not { } end || Where(end) is not { } at) return false;
+            bool onWinch = OnWinch(rope);
+            double far = PathLength(rope, at, onWinch);
+            if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
+            double mu = rope.Spec.Chain ? 0.14 : 0.22;
+            if (!Atlas.AddRopeGuide(id, new RopeGuide { At = end, Friction = mu, Turns = 1 })) { Tell(by, "capstan-max"); return false; }
+            double wantLen = Math.Min(rope.Full, Math.Max(rope.Length, far + .35));
+            if (wantLen > rope.Length + .05) Atlas.SetRopeLength(id, wantLen, rope.Full);
+            Sound("effect/ropestretch", at);
+            return true;
         }
 
         /// <summary>Lays it in a small heap just over the edge; its own weight unrolls it.</summary>
@@ -207,7 +314,7 @@ namespace RopeWerks
         public void Throw(IServerPlayer by, ItemSlot slot, double how)
         {
             if (ItemCoil.RopeOf(slot.Itemstack) is not { } id || Atlas?.GetRope(id) is not { } rope || !InHandOf(rope, by)) return;
-            if (OnWinch(rope)) { Atlas.TieRope(id, false, RopeEnd.Loose()); slot.Itemstack = null; slot.MarkDirty(); return; }
+            if (OnWinch(rope)) { Atlas.ClearRopeGuides(id); Atlas.TieRope(id, false, RopeEnd.Loose()); slot.Itemstack = null; slot.MarkDirty(); return; }
             var stand = Atlas.PosInWorld(by.Entity); var look = stand.GetViewVector(); double v = 15 * how;
             // Everything that is left of the coil flies along.
             Atlas.SetRopeLength(id, rope.Full, rope.Full);
@@ -227,8 +334,9 @@ namespace RopeWerks
                 if (OnWinch(r) && r.A.Tie == RopeTie.Hand)
                 {
                     var holder = (sapi.World.GetEntityById(r.A.EntityId) as EntityPlayer)?.Player as IServerPlayer;
-                    if (holder != null && holder.Entity.Alive && ItemCoil.RopeOf(holder.InventoryManager.ActiveHotbarSlot?.Itemstack) == r.Id && r.Tension < Pull * 1.6) continue;
-                    bool torn = holder != null && r.Tension >= Pull * 1.6; Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (holder != null) { Forget(holder, r.Id); if (torn) Tell(holder, "winch-slipped"); }
+                    double wHoldLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, false), r.Spec.Chain);
+                    if (holder != null && holder.Entity.Alive && ItemCoil.RopeOf(holder.InventoryManager.ActiveHotbarSlot?.Itemstack) == r.Id && r.Tension < wHoldLimit) continue;
+                    bool torn = holder != null && r.Tension >= wHoldLimit; Atlas.ClearRopeGuides(r.Id); Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (holder != null) { Forget(holder, r.Id); if (torn) Tell(holder, "winch-slipped"); }
                     continue;
                 }
                 if (r.B.Tie != RopeTie.Hand) continue;
@@ -242,11 +350,13 @@ namespace RopeWerks
                     continue;
                 }
                 if (Where(r.A) is not { } a) continue;
-                double far = a.DistanceTo(who.Entity.Pos.XYZ.Add(0, 1.1, 0)), want = GameMath.Clamp(far * 1.04 + .35, .6, r.Full);
+                var handPos = who.Entity.Pos.XYZ.Add(0, 1.1, 0);
+                double far = PathLength(r, handPos, false), want = GameMath.Clamp(far * 1.04 + .35, .6, r.Full);
                 // Round a corner the straight way is too short: then it pays out by the pull on it.
                 if (r.Tension > 250) want = Math.Min(r.Full, Math.Max(want, r.Length + .25));
                 if (want > r.Length + .05 || want < r.Length - 1.2 && r.Tension < 120) Atlas.SetRopeLength(r.Id, want, r.Full);
-                if (r.Tension < Pull * 1.6 || far < r.Full) continue;
+                double holdLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, true), r.Spec.Chain);
+                if (r.Tension < holdLimit || far < r.Full) continue;
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
             }
             foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>())
@@ -285,6 +395,29 @@ namespace RopeWerks
         {
             if (by?.Entity == null || !by.Entity.Alive || Atlas == null || !Guid.TryParse(m?.Rope ?? "", out var id) || Atlas.GetRope(id) is not { } r) return;
             var eye = by.Entity.Pos.XYZ.Add(0, 1.6, 0);
+            if (m.What == RopeAct.WrapPost)
+            {
+                var slotW = by.InventoryManager.ActiveHotbarSlot;
+                if (slotW?.Itemstack?.Collectible is not ItemCoil || ItemCoil.RopeOf(slotW.Itemstack) != id || !InHandOf(r, by)) return;
+                var bPos = new BlockPos(m.BlockX, m.BlockY, m.BlockZ, m.BlockDim);
+                var face = BlockFacing.ALLFACES[GameMath.Clamp(m.FaceIndex, 0, 5)];
+                var hit = new Vec3d(double.IsFinite(m.HitX) ? GameMath.Clamp(m.HitX, 0, 1) : 0.5, double.IsFinite(m.HitY) ? GameMath.Clamp(m.HitY, 0, 1) : 0.5, double.IsFinite(m.HitZ) ? GameMath.Clamp(m.HitZ, 0, 1) : 0.5);
+                Vec3d wAt;
+                if (Atlas.TryFindAboard(bPos, out var wShip, out var wCell))
+                {
+                    bPos = Atlas.LivePos(wShip.Id, wCell.X, wCell.Y, wCell.Z);
+                    if (bPos == null) return;
+                    wAt = wShip.LocalToWorld(new Vec3d(wCell.X + hit.X, wCell.Y + hit.Y, wCell.Z + hit.Z));
+                }
+                else
+                {
+                    if (m.BlockDim != 0) return;
+                    wAt = new Vec3d(bPos.X + hit.X, bPos.Y + hit.Y, bPos.Z + hit.Z);
+                }
+                if (wAt.DistanceTo(eye) > Math.Min(by.WorldData.PickingRange, Reach) + 3) return;
+                WrapPost(by, slotW, new BlockSelection { Position = bPos, Face = face, HitPosition = hit });
+                return;
+            }
             if (m.What == RopeAct.TieCloth)
             {
                 var slotC = by.InventoryManager.ActiveHotbarSlot;
@@ -300,7 +433,7 @@ namespace RopeWerks
                     RopeEnd other = existing.A.Tie == RopeTie.Cloth && existing.A.ClothId == cid ? existing.B : existing.B.Tie == RopeTie.Cloth && existing.B.ClothId == cid ? existing.A : null;
                     if (other?.Tie == RopeTie.World && other.Cell != null && !sapi.World.Claims.TryAccess(by, other.Cell, EnumBlockAccessFlags.Use)) return;
                 }
-                double far = (Where(r.A) ?? r.PointAt(0)).DistanceTo(cAt);
+                double far = PathLength(r, cAt, false);
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
                 double len = Math.Max(.5, Math.Min(r.Full, far * 1.003 + .02));
                 if (r.Tension > 60) len = Math.Max(len, r.Length);
@@ -325,7 +458,7 @@ namespace RopeWerks
                 if (targetFar.Tie == RopeTie.Hook) return;
                 if (targetFar.Tie == RopeTie.World && targetFar.Cell != null && !sapi.World.Claims.TryAccess(by, targetFar.Cell, EnumBlockAccessFlags.Use)) return;
                 if (HookOps.CountHookedToRope(Atlas, tid, m.TargetEndB) >= HookOps.MaxRopes) { Tell(by, "hook-full"); return; }
-                double far = (Where(r.A) ?? r.PointAt(0)).DistanceTo(hAt);
+                double far = PathLength(r, hAt, false);
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
                 double len = Math.Max(.5, Math.Min(r.Full, far * 1.003 + .02));
                 if (r.Tension > 60) len = Math.Max(len, r.Length);
@@ -394,13 +527,20 @@ namespace RopeWerks
                         if (unclipped > 0) Sound("effect/latch", at);
                     }
                     break;
+                case RopeAct.WrapTurn or RopeAct.UnwrapTurn:
+                    if (IsHarpoonRope(r) || OnWinch(r) || r.Spec.Straight || r.Spec.Grip == RopeGrip.Ladder) return;
+                    if (end.Tie is not (RopeTie.World or RopeTie.Body)) return;
+                    int nextTurns = m.What == RopeAct.WrapTurn ? end.Turns + 1 : end.Turns - 1;
+                    if (Atlas.SetRopeTurns(id, m.EndB, nextTurns)) Sound("effect/ropestretch", at, 10);
+                    break;
                 case RopeAct.TakeEnd:
                     if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false } kind) return;
                     if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
+                    bool splicedPicked = HookOps.HasSplice(r, m.EndB);
                     if (!m.EndB && !OnWinch(r)) Atlas.TurnRope(id);
-                    slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r)); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, id.ToString("N")); slot.MarkDirty();
+                    slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r), splicedPicked); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, id.ToString("N")); slot.MarkDirty();
                     // From a winch on release comes as much rope as it takes to reach the hand. Only a short end hangs out of it, and it would be torn away again at once.
                     if (OnWinch(r) && WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 }) { double reach = r.PointAt(r.Length).DistanceTo(Atlas.PosInWorld(by.Entity).XYZ.Add(0, 1.1, 0)) + .4; if (reach > r.Length) Atlas.SetRopeLength(id, Math.Min(reach, r.Full), r.Full); }
                     Atlas.TieRope(id, !OnWinch(r), RopeEnd.InHand(by.Entity.EntityId));
@@ -415,20 +555,32 @@ namespace RopeWerks
                         if (r.Full - r.Length > .3) { Tell(by, "other-end"); return; }           // the coil lies at the other knot
                         Atlas.TurnRope(id);
                     }
+                    int capTurns = TotalCapstanTurns(r, true);
+                    double capMult = RopeEnd.CapstanMultiplier(capTurns, r.Spec.Chain);
                     double step = .085;
                     if (m.What == RopeAct.HaulIn)
                     {
+                        // Fixed-post capstan friction opposes hauling in (no lifting advantage from wrapping a post).
+                        double maxPull = Pull / capMult;
                         // It takes a moment until a tug has gone through the whole rope, and by then the next ones have been made. When it is more than hands can hold, it slips back through them: no further than what they have just taken in.
                         if (!hauls.TryGetValue(by.PlayerUID, out var haul) || haul.Rope != id || now - haul.At > 500) haul = (id, r.Length, now); hauls[by.PlayerUID] = (id, haul.From, now);
-                        if (r.Tension > Pull * 1.1 && r.Length < haul.From - .001) { Atlas.SetRopeLength(id, r.Length + Math.Min(haul.From - r.Length, (r.Tension - Pull) * r.Spec.Stretch * r.Length / r.Spec.Breaks), r.Full); return; }
-                        if (r.Tension > Pull * .97) { if (now - (lastTold.TryGetValue(by.PlayerUID, out var t0) ? t0 : 0) > 900) { lastTold[by.PlayerUID] = now; Tell(by, "too-heavy", (r.Tension / 9.81).ToString("0")); } return; }
+                        if (r.Tension > maxPull * 1.1 && r.Length < haul.From - .001) { Atlas.SetRopeLength(id, r.Length + Math.Min(haul.From - r.Length, (r.Tension - maxPull) * r.Spec.Stretch * r.Length / r.Spec.Breaks), r.Full); return; }
+                        if (r.Tension > maxPull * .99) { if (now - (lastTold.TryGetValue(by.PlayerUID, out var t0) ? t0 : 0) > 900) { lastTold[by.PlayerUID] = now; Tell(by, "too-heavy", (r.Tension / 9.81).ToString("0")); } return; }
                         if (r.Length <= .6) return;
-                        // Once it is tight, a hand's width would be tons. Take in only as much as the arms can stretch it.
-                        step = Math.Min(step, Slack(r) / 4 + (Pull - r.Tension) * r.Spec.Stretch * r.Length / r.Spec.Breaks);
+                        // Once a fixed-to-fixed line is tight, a hand's width would be tons: take in only what arms can stretch it.
+                        // When hauling a movable body (e.g. a 3:1 pulley load), shortening lifts the load at steady tension while Tension stays under maxPull.
+                        if (!HasMovableBody(r))
+                            step = Math.Min(step, Slack(r) / 4 + (maxPull - r.Tension) * r.Spec.Stretch * r.Length / r.Spec.Breaks);
                         Atlas.SetRopeLength(id, Math.Max(.5, r.Length - step), r.Full);
                     }
                     else
                     {
+                        double maxHold = Math.Max(Untie, Pull * capMult);
+                        if (r.Tension > maxHold)
+                        {
+                            if (now - (lastTold.TryGetValue(by.PlayerUID, out var t1) ? t1 : 0) > 900) { lastTold[by.PlayerUID] = now; Tell(by, "capstan-too-heavy", (r.Tension / 9.81).ToString("0")); }
+                            return;
+                        }
                         if (r.Length >= r.Full - .01) { Tell(by, "all-out"); return; }
                         Atlas.SetRopeLength(id, Math.Min(r.Full, r.Length + step), r.Full);
                     }
@@ -451,6 +603,7 @@ namespace RopeWerks
                             return;
                         }
                         if (r.Tension > Untie && !HookOps.HasHook(r, false)) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
+                        Atlas.ClearRopeGuides(id);
                         Atlas.TieRope(id, false, RopeEnd.Loose()); Sound(HookOps.HasHook(r, false) ? "effect/latch" : "effect/ropestretch", at); return;
                     }
                     // Whoever picks up the loose end of a rope takes all of it, also what is tied to somebody's house.
@@ -458,8 +611,9 @@ namespace RopeWerks
                     if (sapi.World.AllOnlinePlayers.Any(p => p.Entity != null && p.PlayerUID != by.PlayerUID && Atlas.IsOnRope(p.Entity.EntityId) && Near(r, p.Entity.Pos.XYZ))) { Tell(by, "in-use"); return; }
                     if (r.Tension > Untie) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
                     int fittedHooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
+                    bool keepSpliced = HookOps.HasSplice(r, false) && HookOps.HasSplice(r, true);
                     Atlas.RemoveRope(id);
-                    var stack = item.Roll(r.Full, item.StrandsOf(r));
+                    var stack = item.Roll(r.Full, item.StrandsOf(r), keepSpliced);
                     if (!by.InventoryManager.TryGiveItemstack(stack, true)) sapi.World.SpawnItemEntity(stack, by.Entity.Pos.XYZ.Add(0, .5, 0));
                     HookOps.GiveHooks(sapi.World, Atlas, by, fittedHooks, at);
                     Sound("effect/ropestretch", at);
@@ -487,15 +641,54 @@ namespace RopeWerks
             foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>())
                 foreach (var name in new[] { GlobalConstants.hotBarInvClassName, GlobalConstants.backpackInvClassName })
                     if (p.InventoryManager.GetOwnInventory(name) is { } inv)
-                        foreach (var s in inv) if (ItemCoil.RopeOf(s?.Itemstack) == id) { s.Itemstack.Attributes.SetString(ItemCoil.Tied, two[1].Id.ToString("N")); s.Itemstack.Attributes.SetDouble(ItemCoil.Blocks, Math.Round(two[1].Full, 1)); s.MarkDirty(); }
+                        foreach (var s in inv) if (ItemCoil.RopeOf(s?.Itemstack) == id)
+                        {
+                            s.Itemstack.Attributes.SetString(ItemCoil.Tied, two[1].Id.ToString("N"));
+                            s.Itemstack.Attributes.SetDouble(ItemCoil.Blocks, Math.Round(two[1].Full, 1));
+                            if (!HookOps.HasSplice(two[1], true)) s.Itemstack.Attributes.RemoveAttribute(ItemCoil.Spliced);
+                            s.MarkDirty();
+                        }
             var tool = by.InventoryManager.ActiveHotbarSlot; tool.Itemstack.Collectible.DamageItem(sapi.World, by.Entity, tool); tool.MarkDirty();
             Sound(r.Spec.Chain ? "effect/anvilhit1" : "effect/roperip", at);
         }
 
-        /// <summary>How much of it is still to spare. It pulls a little even then, by its own weight, and the less it sags the harder it does.</summary>
-        static double Slack(IRope r)
+        /// <summary>True when either end or any intermediate guide rides on an unanchored moving physics body.</summary>
+        bool HasMovableBody(IRope r)
         {
-            Vec3d a = r.PointAt(0), b = r.PointAt(r.Length); double far = a.DistanceTo(b), weighs = r.Spec.KgPerBlock * 9.81, flat = Math.Max(3, r.Tension - weighs * Math.Abs(a.Y - b.Y));
+            bool Moves(RopeEnd e) => e != null && e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { IsAnchored: false };
+            if (Moves(r.A) || Moves(r.B)) return true;
+            var guides = r.Guides;
+            if (guides != null)
+                for (int i = 0; i < guides.Count; i++) if (Moves(guides[i].At)) return true;
+            return false;
+        }
+
+        /// <summary>How much of it is still to spare. It pulls a little even then, by its own weight, and the less it sags the harder it does.</summary>
+        double Slack(IRope r)
+        {
+            double far = 0, dy = 0;
+            var guides = r.Guides;
+            if (guides is { Count: > 0 })
+            {
+                Vec3d prev = Where(r.A) ?? r.PointAt(0);
+                for (int i = 0; i < guides.Count; i++)
+                {
+                    Vec3d gp = Where(guides[i].At) ?? prev;
+                    far += prev.DistanceTo(gp);
+                    dy += Math.Abs(prev.Y - gp.Y);
+                    prev = gp;
+                }
+                Vec3d endB = Where(r.B) ?? r.PointAt(r.Length);
+                far += prev.DistanceTo(endB);
+                dy += Math.Abs(prev.Y - endB.Y);
+            }
+            else
+            {
+                Vec3d a = r.PointAt(0), b = r.PointAt(r.Length);
+                far = a.DistanceTo(b);
+                dy = Math.Abs(a.Y - b.Y);
+            }
+            double weighs = r.Spec.KgPerBlock * 9.81, flat = Math.Max(3, r.Tension - weighs * dy);
             return Math.Min(Math.Max(0, r.Length - far), weighs * weighs * far * far * far / (24 * flat * flat));
         }
 
