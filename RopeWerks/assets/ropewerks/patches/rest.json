@@ -538,5 +538,45 @@
    "when": "villagersOff-ropewerks",
    "isValue": "true"
   }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/pulley.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/splice.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/1/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/splice.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/2/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/splice.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
  }
 ]

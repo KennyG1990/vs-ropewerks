@@ -1,0 +1,77 @@
+[
+ {
+  "name": "splice-reed",
+  "ingredientPattern": "KA",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-reed"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-reed",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "splice-leather",
+  "ingredientPattern": "KA",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-leather"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-leather",
+   "quantity": 1
+  }
+ },
+ {
+  "name": "splice-flax",
+  "ingredientPattern": "KA",
+  "width": 2,
+  "height": 1,
+  "ingredients": {
+   "K": {
+    "type": "item",
+    "tags": [
+     "tool-knife"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 2
+   },
+   "A": {
+    "type": "item",
+    "code": "coil-flax"
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "coil-flax",
+   "quantity": 1
+  }
+ }
+]

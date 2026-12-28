@@ -150,9 +150,10 @@ namespace RopeWerks
             double full = ItemCoil.LengthOf(slot.Itemstack); var f = Front; var at = new Vec3d(.5 + f.X * .38, .56, .5 + f.Z * .38); RopeEnd end; Vec3d from, to;
             if (atlas.TryFindAboard(Pos, out var body, out var c)) { var l = new Vec3d(c.X + at.X, c.Y + at.Y, c.Z + at.Z); end = RopeEnd.ToBody(body.Id, l, c.Copy()); from = body.LocalToWorld(l); to = body.LocalToWorld(l.AddCopy(f.X * .6, -.2, f.Z * .6)); }
             else { from = new Vec3d(Pos.X + at.X, Pos.Y + at.Y, Pos.Z + at.Z); end = RopeEnd.ToWorld(from, Pos.Copy()); to = from.AddCopy(f.X * .6, -.2, f.Z * .6); }
+            bool spliced = ItemCoil.IsSpliced(slot.Itemstack);
             var made = atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.Loose(), end, Math.Min(.7, full), full, new[] { to, from });
             if (made == null) return;
-            made.Note = Mark; id = made.Id; Braked = true; slot.Itemstack = null; slot.MarkDirty(); MarkDirty(); Turn(0);
+            made.Note = spliced ? HookOps.AddToken(Mark, HookOps.SpliceAToken) : Mark; id = made.Id; Braked = true; slot.Itemstack = null; slot.MarkDirty(); MarkDirty(); Turn(0);
         }
 
         public void TakeOff(IServerPlayer by)
@@ -162,7 +163,7 @@ namespace RopeWerks
             if (r.Tension > RopeSystem.Untie) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
             if (Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil coil) return;
             int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
-            var stack = coil.Roll(r.Full, coil.StrandsOf(r)); atlas.RemoveRope(r.Id); id = default;
+            var stack = coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)); atlas.RemoveRope(r.Id); id = default;
             if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
             HookOps.GiveHooks(Api.World, atlas, by, hooks);
             AutoOrder = 0; AutoStuck = ""; Braked = true; MarkDirty();
@@ -362,11 +363,11 @@ namespace RopeWerks
                 {
                     var at = r.PointAt(r.Length);
                     int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
-                    Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r)), at.AddCopy(0, .3, 0));
+                    Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)), at.AddCopy(0, .3, 0));
                     HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0));
                     atlas.RemoveRope(r.Id);
                 }
-                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
+                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
             }
             base.OnBlockBroken(by);
         }
