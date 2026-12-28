@@ -28,6 +28,7 @@ namespace RopeWerks
         /// <summary>0: somewhere along it. 1 and 2: at end A or B.</summary>
         public int End { get; private set; }
         ICloth aimedCloth; int aimedClothCorner;
+        IRope aimedHookRope; bool aimedHookEndB;
         public string Hint => hint?.Shown ?? "";
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
@@ -47,6 +48,7 @@ namespace RopeWerks
         }
 
         bool HoldsTiedCoil => ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } id && atlas?.GetRope(id) is { } hr && !RopeSystem.OnWinch(hr) && hr.A.Tie != RopeTie.Cloth;
+        bool HoldsHook => HookOps.IsHookItem(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
 
         static bool IsForeignLadder(ICoreClientAPI capi, IRope r) => r?.Spec != null && r.Spec.Grip == RopeGrip.Ladder && capi.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil;
 
@@ -81,13 +83,38 @@ namespace RopeWerks
 
         void Look()
         {
-            (Aimed, End, aimedCloth, aimedClothCorner) = (null, 0, null, 0);
-            var me = capi.World.Player.Entity; if (me == null || !me.Alive || atlas.Climbing != null) return;
+            (Aimed, End, aimedCloth, aimedClothCorner, aimedHookRope, aimedHookEndB) = (null, 0, null, 0, null, false);
+            var me = capi.World.Player.Entity; if (me == null || !me.Alive) return;
+            var climbing = atlas.Climbing;
             var eye = me.Pos.XYZ.Add(me.LocalEyePos.X, me.LocalEyePos.Y, me.LocalEyePos.Z); var view = me.Pos.GetViewVector(); var look = new Vec3d(view.X, view.Y, view.Z);
             double reach = Math.Min(RopeSystem.Reach, capi.World.Player.WorldData.PickingRange), best = 1, wall = reach;
             if (me.BlockSelection is { } b) wall = (b.HitPosition is { } h ? WorldOf(b, h) : b.Position.ToVec3d().Add(.5, .5, .5)).DistanceTo(eye);
             if (HoldsTiedCoil)
             {
+                var heldId = ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
+                var heldRope = heldId.HasValue ? atlas.GetRope(heldId.Value) : null;
+                double nearH = Math.Min(reach, wall + .35);
+                if (heldRope != null && heldRope.A.Tie != RopeTie.Hook)
+                {
+                    foreach (var r in atlas.Ropes)
+                    {
+                        if (r.Id == heldRope.Id) continue;
+                        foreach (bool isB in new[] { false, true })
+                        {
+                            if (!HookOps.HasHook(r, isB)) continue;
+                            if ((isB ? r.B : r.A).Tie != RopeTie.Loose) continue;
+                            var pt = r.PointAt(isB ? r.Length : 0);
+                            var to = pt - eye;
+                            double away = to.X * look.X + to.Y * look.Y + to.Z * look.Z;
+                            if (away < 0.1 || away > nearH) continue;
+                            double beside = (to - look * away).Length();
+                            if (beside > 0.32 + away * 0.03) continue;
+                            nearH = away; aimedHookRope = r; aimedHookEndB = isB;
+                        }
+                    }
+                }
+                if (aimedHookRope != null) return;
+                if (climbing != null) return;
                 double nearC = Math.Min(reach, wall + .15);
                 foreach (var c in atlas.Cloths)
                 {
@@ -103,22 +130,38 @@ namespace RopeWerks
             // With a coil in the hand a block is there to be tied to, also right beside another knot.
             if (wall < reach && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil) return;
             // Shift + right-click empty-handed on a cast-off-able iron ring or anchor yields to BlockRing/BlockAnchor CastOff.
-            if (wall < reach && AimingLooseWeightCastOff(me)) return;
+            if (wall < reach && climbing == null && AimingLooseWeightCastOff(me)) return;
             bool atCleat = AimingBoardingLadderCleat(me);
+            bool holdsHook = HoldsHook;
             foreach (var r in atlas.Ropes)
             {
+                if (climbing != null && r.Id == climbing.Id) continue;
                 if (!r.Nearest(eye, look, reach, out double s, out double away, out double beside)) continue;
                 if (RopeSystem.OnWinch(r) && s > r.Length - .5) continue;          // there one clicks the winch
                 if (IsForeignLadder(capi, r) && (atCleat || s < .55)) continue;    // there one clicks the ship's boarding-ladder cleat
                 double wide = (r.Spec.Grip == RopeGrip.Ladder ? .28 : r.Spec.Thickness / 2 + .05) + away * .025;
-                // A knot is easier to catch than the rope: pressing Shift lowers the eyes, and the crosshair with them.
-                if (s < .3 || s > r.Length - .3) wide = Math.Max(wide, .22);
+                // A knot or hook is easier to catch than the rope: pressing Shift lowers the eyes, and the crosshair with them.
+                if (s < .35 || s > r.Length - .35) wide = Math.Max(wide, .25);
                 if (beside > wide || away > wall + .35 || beside / wide >= best) continue;
-                (best, Aimed, Along) = (beside / wide, r, s);
+                double nearEnd = r.Length < 2 ? r.Length * .3 : .55;
+                int candEnd = s < nearEnd ? 1 : s > r.Length - nearEnd ? 2 : 0;
+                if (climbing != null)
+                {
+                    if (candEnd == 0) continue;
+                    bool endB = candEnd == 2;
+                    bool canFit = holdsHook && (endB ? r.B : r.A).Tie == RopeTie.Loose && r.Spec.Grip != RopeGrip.Ladder && !HookOps.HasHook(r, endB);
+                    bool canUnclip = !holdsHook && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == true && HookOps.CanOneClickUnclip(atlas, r, endB);
+                    bool canTakeHook = !holdsHook && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == true && (endB ? r.B : r.A).Tie == RopeTie.Loose && HookOps.HasHook(r, endB) && HookOps.CountHookedToRope(atlas, r.Id, endB) == 0;
+                    if (!canFit && !canUnclip && !canTakeHook) continue;
+                }
+                else if (holdsHook)
+                {
+                    if (candEnd == 0) continue;
+                    bool endB = candEnd == 2;
+                    if ((endB ? r.B : r.A).Tie != RopeTie.Loose || r.Spec.Grip == RopeGrip.Ladder || HookOps.HasHook(r, endB)) continue;
+                }
+                (best, Aimed, Along, End) = (beside / wide, r, s, candEnd);
             }
-            if (Aimed == null) return;
-            double near = Aimed.Length < 2 ? Aimed.Length * .3 : .55;
-            if (Along < near) End = 1; else if (Along > Aimed.Length - near) End = 2;
         }
 
         (IRope, int)? Knot()
@@ -144,6 +187,12 @@ namespace RopeWerks
         {
             if (e.Handled || e.Button != EnumMouseButton.Right || !capi.Input.MouseGrabbed && !Forced || capi.World.Player?.Entity == null) return;
             Look();
+            if (aimedHookRope != null && ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } heldForHook)
+            {
+                e.Handled = true;
+                net.SendPacket(new RopeDeed { Rope = heldForHook.ToString("N"), What = RopeAct.ClipToHook, TargetRope = aimedHookRope.Id.ToString("N"), TargetEndB = aimedHookEndB });
+                return;
+            }
             if (aimedCloth != null && ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } heldRope)
             {
                 e.Handled = true;
@@ -153,8 +202,13 @@ namespace RopeWerks
             if (Aimed == null) return;
             var c = capi.World.Player.Entity.Controls; bool ctrl = capi.Input.KeyboardKeyStateRaw[(int)GlKeys.ControlLeft] || c.CtrlKey;
             e.Handled = true;
+            if (End != 0 && HoldsHook && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && Aimed.Spec.Grip != RopeGrip.Ladder)
+            {
+                Send(RopeAct.FitHook);
+                return;
+            }
             // With a blade in the hand a click does what it always does. Held longer, it cuts.
-            if (!ctrl && RopeSystem.Cuts(capi.World.Player, Aimed)) { (cutting, cutAt, cutFor) = (Aimed.Id, Along, 0); return; }
+            if (!ctrl && atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) { (cutting, cutAt, cutFor) = (Aimed.Id, Along, 0); return; }
             Act(ctrl);
         }
 
@@ -162,10 +216,12 @@ namespace RopeWerks
         {
             if (End != 0 && ctrl)
             {
-                if (!IsForeignLadder(capi, Aimed)) Send(RopeAct.CoilUp);
+                if (atlas.Climbing == null && !IsForeignLadder(capi, Aimed)) Send(RopeAct.CoilUp);
                 return;
             }
+            if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2)) { Send(RopeAct.UnclipHook); return; }
             if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder) { Send(RopeAct.TakeEnd); return; }
+            if (atlas.Climbing != null) return;
             if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && End != 0) { (pulled, pressed, held, pullIn) = (Aimed.Id, true, 0, 0); return; }
             Hang();
         }
@@ -213,14 +269,26 @@ namespace RopeWerks
         string Text()
         {
             string L(string k, params object[] a) => Lang.Get("ropewerks:" + k, a);
-            if (atlas.Climbing is { } on) return L("hint-climbing");
+            if (aimedHookRope != null)
+            {
+                int hooked = HookOps.CountHookedToRope(atlas, aimedHookRope.Id, aimedHookEndB);
+                return hooked >= HookOps.MaxRopes ? L("hook-full") : L("hint-clip-hook", hooked, HookOps.MaxRopes);
+            }
             if (aimedCloth != null) return L("hint-tie-cloth");
-            if (Aimed == null) return "";
+            if (Aimed == null) return atlas.Climbing != null ? L("hint-climbing") : "";
             var name = L("hint-rope", Name(Aimed), Aimed.Length.ToString("0.#"), (Aimed.Tension / 9.81).ToString("0"), Math.Round(Aimed.Strain * 100).ToString("0"));
             bool ladder = Aimed.Spec.Grip == RopeGrip.Ladder;
             bool foreignLadder = IsForeignLadder(capi, Aimed);
-            string does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : "hint-knot");
-            if (RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
+            string does;
+            if (End != 0 && HoldsHook && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && !ladder)
+                does = L("hint-fit-hook");
+            else if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2))
+                does = L("hint-unclip-hook");
+            else if (End != 0 && At.Tie == RopeTie.Loose && HookOps.HasHook(Aimed, End == 2) && RopeSystem.OnWinch(Aimed))
+                does = L("hint-hook-loose");
+            else
+                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : "hint-knot");
+            if (atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
             return name + "\n" + does;
         }
 

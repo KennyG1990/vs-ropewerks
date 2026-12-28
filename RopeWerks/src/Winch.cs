@@ -114,13 +114,13 @@ namespace RopeWerks
         /// <summary>The winch that a rope runs on, ashore or aboard. Null when it runs on none.</summary>
         public static WinchEntity Of(ICoreAPI api, IAtlasPhysicsApi atlas, IRope r)
         {
-            if (r?.Note != Mark || r.B.Cell is not { } c) return null;
+            if (!RopeSystem.OnWinch(r) || r.B.Cell is not { } c) return null;
             var pos = r.B.Tie == RopeTie.World ? c : r.B.Tie == RopeTie.Body ? atlas.LivePos(r.B.BodyId, c.X, c.Y, c.Z) : null; return pos == null ? null : api.World.BlockAccessor.GetBlockEntity(pos) as WinchEntity;
         }
 
         bool Mine(IRope r)
         {
-            if (r.Note != Mark || r.B.Cell == null) return false;
+            if (!RopeSystem.OnWinch(r) || r.B.Cell == null) return false;
             if (atlas.TryFindAboard(Pos, out var body, out var cell)) return r.B.Tie == RopeTie.Body && r.B.BodyId == body.Id && r.B.Cell.X == cell.X && r.B.Cell.Y == cell.Y && r.B.Cell.Z == cell.Z;
             return r.B.Tie == RopeTie.World && r.B.Cell.Equals(Pos);
         }
@@ -158,11 +158,13 @@ namespace RopeWerks
         public void TakeOff(IServerPlayer by)
         {
             if (Rope is not { } r) return;
-            if (r.A.Tie != RopeTie.Loose) { Tell(by, "winch-tied"); return; }
+            if (r.A.Tie != RopeTie.Loose || HookOps.CountHookedToRope(atlas, r.Id, false) > 0) { Tell(by, "winch-tied"); return; }
             if (r.Tension > RopeSystem.Untie) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
             if (Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil coil) return;
+            int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
             var stack = coil.Roll(r.Full, coil.StrandsOf(r)); atlas.RemoveRope(r.Id); id = default;
             if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
+            HookOps.GiveHooks(Api.World, atlas, by, hooks);
             AutoOrder = 0; AutoStuck = ""; Braked = true; MarkDirty();
         }
 
@@ -355,8 +357,16 @@ namespace RopeWerks
         {
             if (Api?.Side == EnumAppSide.Server && Rope is { } r)
             {
-                if (r.A.Tie == RopeTie.Loose && Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is ItemCoil coil) { var at = r.PointAt(r.Length); Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r)), at.Add(0, .3, 0)); atlas.RemoveRope(r.Id); }
-                else { r.Note = ""; atlas.DriveRope(r.Id, null); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
+                bool hasKids = HookOps.CountHookedToRope(atlas, r.Id, false) > 0;
+                if (r.A.Tie == RopeTie.Loose && !hasKids && Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is ItemCoil coil)
+                {
+                    var at = r.PointAt(r.Length);
+                    int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
+                    Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r)), at.AddCopy(0, .3, 0));
+                    HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0));
+                    atlas.RemoveRope(r.Id);
+                }
+                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
             }
             base.OnBlockBroken(by);
         }
