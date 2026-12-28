@@ -81,9 +81,9 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 
 | File | What it is |
 |---|---|
-| [Atlas Core 0.3.0-rc.7](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.7) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.6](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.6) | This mod |
-| [Horizons & Hulls and Harbour 0.1.0-rc.6](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.6) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
+| [Atlas Core 0.3.0-rc.8](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.8) | The physics. **Required.** |
+| [RopeWerks 0.1.0-rc.7](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.7) | This mod |
+| [Horizons & Hulls and Harbour 0.1.0-rc.7](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.7) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
 
@@ -100,9 +100,10 @@ On a server they go into the server's `Mods` folder, and every player needs them
 | **Pick up an end** | Right-click it with an empty hand |
 | **Coil up** | `Ctrl` and right-click a knot or a loose end |
 | **Cut** | Hold right-click on a rope with a knife. A chain wants a chisel, and a hammer in the other hand. Mind which side of the cut you stand on |
-| **Longer** | Two coils side by side in the crafting grid, up to 60 blocks |
+| **Longer** | Two coils side by side in the crafting grid, up to 100 blocks |
 | **Stronger** | Two or three coils below each other in the grid are laid into one thick rope |
 | **Ladder** | Right-click an edge with a rope ladder. It unrolls downwards |
+| **Iron ring & anchor** | Bolt an iron ring to up to 8 blocks to make a loose weight that lifts, drops and auto-settles; or forge a 900 kg fluked iron anchor that bites the seabed and lifts straight up on a hand crank |
 
 ### The winch
 
@@ -152,7 +153,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.6/tests)
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.7/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.7/tests)
 
 ## Licence
 
