@@ -37,6 +37,7 @@ namespace RopeWerks
 
         public override bool OnBlockInteractStart(IWorldAccessor world, IPlayer by, BlockSelection sel)
         {
+            if (RopeSystem.Rests(world.Api)) return false;
             if (Of(world, sel) is not { } winch || !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return false;
             var slot = by.InventoryManager.ActiveHotbarSlot; winch.Done = false;
             if (sel.SelectionBoxIndex == Screw) { if (world.Side == EnumAppSide.Server) winch.Set(winch.Notch + (by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak ? -1 : 1)); winch.Done = true; return true; }
@@ -47,6 +48,7 @@ namespace RopeWerks
 
         public override bool OnBlockInteractStep(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel)
         {
+            if (RopeSystem.Rests(world.Api)) return false;
             if (Of(world, sel) is not { } winch) return false;
             if (seconds > Tap && world.Side == EnumAppSide.Server && !winch.Done) winch.Hold((IServerPlayer)by, by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
             return true;
@@ -54,6 +56,7 @@ namespace RopeWerks
 
         public override void OnBlockInteractStop(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel)
         {
+            if (RopeSystem.Rests(world.Api)) return;
             if (Of(world, sel) is not { } winch || world.Side != EnumAppSide.Server) return;
             if (seconds <= Tap && !winch.Done) winch.Lever(by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
             winch.LetGo();
@@ -63,6 +66,7 @@ namespace RopeWerks
 
         public override WorldInteraction[] GetPlacedBlockInteractionHelp(IWorldAccessor world, BlockSelection sel, IPlayer by)
         {
+            if (RopeSystem.Rests(world.Api)) return Array.Empty<WorldInteraction>();
             WorldInteraction Say(string what, string key = null) => new() { ActionLangCode = "ropewerks:winch-" + what, MouseButton = EnumMouseButton.Right, HotKeyCode = key };
             if (Of(world, sel) is { } w && sel.SelectionBoxIndex == Screw) return new[] { Say("help-looser"), Say("help-tighter", "shift") };
             if (Of(world, sel) is not { } winch || winch.Rope == null) return new[] { Say("help-put") };
@@ -87,10 +91,13 @@ namespace RopeWerks
         public bool Braked { get; private set; } = true;
         /// <summary>The shaft winds it in, for as long as it is left to.</summary>
         public bool Winding { get; private set; }
+        /// <summary>Persisted inter-mod bridge order: -1 lowering (open), 0 idle, +1 raising (shut).</summary>
+        public int AutoOrder { get; private set; }
+        public string AutoStuck { get; private set; } = "";
         public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
         /// <summary>This press has done its work already: a coil went on or came off.</summary>
         public bool Done;
-        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
+        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
 
         /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
         public IRope Rope
@@ -121,6 +128,11 @@ namespace RopeWerks
         public override void Initialize(ICoreAPI api)
         {
             base.Initialize(api);
+            if (RopeSystem.Rests(api))
+            {
+                if (api is ICoreClientAPI restCapi) view = new WinchView(restCapi, this);
+                return;
+            }
             atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
             if (api is ICoreServerAPI) RegisterGameTickListener(Turn, 100);
             else if (api is ICoreClientAPI capi) view = new WinchView(capi, this);
@@ -151,15 +163,16 @@ namespace RopeWerks
             if (Api.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil coil) return;
             var stack = coil.Roll(r.Full, coil.StrandsOf(r)); atlas.RemoveRope(r.Id); id = default;
             if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
-            Braked = true; MarkDirty();
+            AutoOrder = 0; AutoStuck = ""; Braked = true; MarkDirty();
         }
 
         /// <summary>A click: whatever it does, it stops. When it stands still, it starts: by the shaft if there is one, otherwise the rope runs free.</summary>
         public void Lever(bool free)
         {
+            AutoOrder = 0; AutoStuck = "";
             if (!Braked || Winding || free || Power is not { Joined: true }) { Brake(!Braked || Winding); return; }
             if (Rope is not { } r) return;
-            Winding = true; Braked = false; (still, stands, carried) = (0, r.Length, r.Tension); MarkDirty(); Sound("effect/woodswitch"); Turn(0);
+            Winding = true; Braked = false; primed = true; (still, stands, carried) = (0, r.Length, r.Tension); MarkDirty(); Sound("effect/woodswitch"); Turn(0);
         }
 
         public void Set(int notch)
@@ -171,13 +184,33 @@ namespace RopeWerks
         public void Brake(bool on)
         {
             if (Rope == null) return;
+            AutoOrder = 0; AutoStuck = "";
             Winding = false; Braked = on; MarkDirty(); Sound(on ? "effect/latch" : "effect/woodswitch"); Turn(0);
+        }
+
+        /// <summary>Inter-mod automated bridge order: -1 open (lower to level), +1 shut (raise), 0 stop. Survives server restarts.</summary>
+        public void Order(int dir)
+        {
+            if (Rope is not { } r) return;
+            dir = Math.Clamp(dir, -1, 1);
+            AutoOrder = dir; AutoStuck = ""; autoStill = autoNoWind = 0; atLevel = false; primed = true; autoStands = stands = r.Length; autoCarried = carried = r.Tension;
+            if (dir == 0) { Winding = false; Braked = true; Sound("effect/latch"); }
+            else if (dir < 0) { Winding = false; Braked = false; Sound("effect/woodswitch"); }
+            else
+            {
+                Braked = false;
+                if (Power is { Joined: true }) { Winding = true; still = 0; }
+                else Winding = false;
+                Sound("effect/woodswitch");
+            }
+            MarkDirty(); Turn(0);
         }
 
         public void Hold(IServerPlayer by, bool payOut)
         {
             if (Rope is not { } r || Winding) return;
             if (Power is { Through: true }) { if (Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-no-crank"); } return; }
+            AutoOrder = 0; AutoStuck = "";
             if (!payOut && r.Tension > Crank && Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
             (heldUntil, paying) = (Api.World.ElapsedMilliseconds + 250, payOut); Turn(0);
         }
@@ -192,22 +225,117 @@ namespace RopeWerks
         /// <summary>Somebody on their feet walks off with the end. The brake is for what hangs on the rope, not for them.</summary>
         bool Walked(IRope r) => r.A.Tie == RopeTie.Hand && Api.World.GetEntityById(r.A.EntityId) is { } who && (who.OnGround || r.Tension < 300);
 
+        void FinishAuto(string stuck = "")
+        {
+            if (Power != null) Power.Pull = 0;
+            Winding = false; Braked = true; AutoOrder = 0; AutoStuck = stuck; autoStill = autoNoWind = 0; atLevel = false;
+            MarkDirty(); Sound("effect/latch");
+        }
+
+        JointHandle BridgeAxle(IRope r, out ISubGridBody body)
+        {
+            body = r.A.Tie == RopeTie.Body ? atlas.GetBody(r.A.BodyId) : null;
+            if (body == null) return null;
+            var bid = body.Id;
+            return atlas.GetAllJoints().FirstOrDefault(j => j.BodyAId == bid && j.Type == JointType.Axle);
+        }
+
         void Turn(float dt)
         {
-            if (Rope is not { } r) { if (Power != null) Power.Pull = 0; return; }
+            if (Rope is not { } r)
+            {
+                if (Power != null) Power.Pull = 0;
+                if (Winding || AutoOrder != 0 || !string.IsNullOrEmpty(AutoStuck)) { Winding = false; Braked = true; AutoOrder = 0; AutoStuck = ""; MarkDirty(); }
+                return;
+            }
+            if (!primed) { primed = true; stands = autoStands = r.Length; carried = autoCarried = r.Tension; still = autoStill = 0; }
+            if (AutoOrder > 0 && Power is { Joined: true } && !Winding) { Winding = true; Braked = false; (still, stands, carried) = (0, r.Length, r.Tension); MarkDirty(); }
+
             if (Winding)
             {
+                var axle = BridgeAxle(r, out _);
                 // All of it in: the brake goes on by itself. Without a shaft it does so too, or the load would run away.
-                if (Power is not { Joined: true } p || r.Length < .75) { if (Power != null) Power.Pull = 0; Brake(true); return; }
+                if (Power is not { Joined: true } p || r.Length < .75 || (AutoOrder > 0 && axle != null && axle.CurrentAngleRad >= 76 * GameMath.DEG2RAD))
+                {
+                    if (AutoOrder > 0) { FinishAuto(Power is not { Joined: true } ? "no shaft" : ""); atlas.DriveRope(r.Id, stopped); }
+                    else { if (Power != null) Power.Pull = 0; Brake(true); }
+                    return;
+                }
+                if (AutoOrder > 0)
+                {
+                    if (p.Turns < .1) { if ((autoNoWind += dt) > 4) AutoStuck = "no wind"; }
+                    else { autoNoWind = 0; AutoStuck = ""; }
+                }
                 // Something came to its stop: it was coming, now it stands, and the pull has shot up. The lever goes back by itself before the mill tears something, and the shaft is free for whatever else it drives.
                 // When only the wind drops, the pull does not rise, and it stays in gear.
                 if (Math.Abs(r.Length - stands) > .02) { stands = r.Length; still = 0; carried += (r.Tension - carried) * Math.Min(1, dt * 2); }
-                else if ((still += dt) > 1 && r.Tension > carried * 1.5 + 1000) { p.Pull = 0; Brake(true); return; }
+                else if ((still += dt) > 1 && r.Tension > carried * 1.5 + 1000)
+                {
+                    if (AutoOrder > 0)
+                    {
+                        bool reached = r.Length < .85 || (axle != null && axle.CurrentAngleRad >= 70 * GameMath.DEG2RAD);
+                        FinishAuto(reached ? "" : "too heavy");
+                        atlas.DriveRope(r.Id, stopped);
+                    }
+                    else { p.Pull = 0; Brake(true); }
+                    return;
+                }
                 // The shaft says how fast, and the load says how fast the shaft can turn. When it is too much the shaft stands still, and the pawl holds what has come in.
                 // It never pulls harder than the brake will have to hold afterwards, nor as hard as the rope bears.
                 p.Pull = r.Tension; atlas.DriveRope(r.Id, p.Turns < .1 ? caught : new RopeDrive { Holds = Loose, OutAtMost = 0, Pulls = Math.Min(BrakeHolds, .75 * r.Spec.Breaks), InAtMost = p.Reels }); Creak(r); return;
             }
             if (Power != null) Power.Pull = 0;
+
+            if (AutoOrder > 0)
+            {
+                // Automated hand cranking when no shaft is attached.
+                var axle = BridgeAxle(r, out _);
+                if (r.Length < .75 || (axle != null && axle.CurrentAngleRad >= 76 * GameMath.DEG2RAD))
+                {
+                    FinishAuto();
+                    atlas.DriveRope(r.Id, stopped);
+                    return;
+                }
+                if (Math.Abs(r.Length - autoStands) > .02) { autoStands = r.Length; autoStill = 0; autoCarried += (r.Tension - autoCarried) * Math.Min(1, dt * 2); }
+                else
+                {
+                    autoStill += dt;
+                    if (autoStill > 1.2 && r.Tension > autoCarried * 1.5 + 1000 && axle != null && axle.CurrentAngleRad >= 70 * GameMath.DEG2RAD) { FinishAuto(); atlas.DriveRope(r.Id, stopped); return; }
+                    if (autoStill > 3.5) { FinishAuto(r.Tension > Crank * .85 ? "too heavy" : "blocked"); atlas.DriveRope(r.Id, stopped); return; }
+                }
+                atlas.DriveRope(r.Id, wound);
+                Creak(r);
+                return;
+            }
+
+            if (AutoOrder < 0)
+            {
+                // Automated lowering: release at the brake screw's controlled rate until the bridge settles flat and becomes blocks again.
+                Braked = false;
+                if (r.A.Tie == RopeTie.World)
+                {
+                    FinishAuto();
+                    atlas.DriveRope(r.Id, stopped);
+                    return;
+                }
+                var axle = BridgeAxle(r, out var body);
+                if (axle != null && Math.Abs(axle.CurrentAngleRad) < .02)
+                {
+                    if (!atLevel) { atLevel = true; autoStill = 0; }
+                    // Stay loose briefly so HingeEntity.Swing sees zero rope pull and turns the bridge back into blocks; finish cleanly after 6 s even if walkers keep the body awake.
+                    if ((autoStill += dt) > 6) { FinishAuto(); atlas.DriveRope(r.Id, stopped); return; }
+                }
+                else
+                {
+                    atLevel = false;
+                    if (Math.Abs(r.Length - autoStands) > .02) { autoStands = r.Length; autoStill = 0; }
+                    else if ((autoStill += dt) > 4.5) { FinishAuto("blocked"); atlas.DriveRope(r.Id, stopped); return; }
+                }
+                atlas.DriveRope(r.Id, free = Free(r, free, Lets[Notch]));
+                Creak(r);
+                return;
+            }
+
             bool held = heldUntil > Api.World.ElapsedMilliseconds; if (heldUntil != 0 && !held) { heldUntil = 0; Braked = true; MarkDirty(); }
             atlas.DriveRope(r.Id, held ? paying ? slow : wound : Braked ? stopped : free = Free(r, free, Walked(r) ? 60 : Lets[Notch]));
             Creak(r);
@@ -241,8 +369,8 @@ namespace RopeWerks
             if (!Winding && Power is { Joined: true } s) dsc.AppendLine(Lang.Get("ropewerks:winch-shaft", s.Turns.ToString("0"))); dsc.AppendLine(double.IsFinite(Lets[Notch]) ? Lang.Get("ropewerks:winch-notch", Notch + 1, Lets.Length, Lets[Notch].ToString("0.0")) : Lang.Get("ropewerks:winch-notch-free", Notch + 1, Lets.Length)); dsc.AppendLine(Lang.Get("ropewerks:winch-load", (r.Tension / 9.81).ToString("0"), Math.Round(r.Strain * 100).ToString("0")));
         }
 
-        public override void ToTreeAttributes(ITreeAttribute t) { base.ToTreeAttributes(t); t.SetBool("braked", Braked); t.SetBool("winding", Winding); t.SetInt("notch", Notch); }
-        public override void FromTreeAttributes(ITreeAttribute t, IWorldAccessor world) { base.FromTreeAttributes(t, world); Braked = t.GetBool("braked", true); Winding = t.GetBool("winding"); Notch = Math.Clamp(t.GetInt("notch", 2), 0, Lets.Length - 1); }
+        public override void ToTreeAttributes(ITreeAttribute t) { base.ToTreeAttributes(t); t.SetBool("braked", Braked); t.SetBool("winding", Winding); t.SetInt("notch", Notch); t.SetInt("autoOrder", AutoOrder); t.SetString("autoStuck", AutoStuck ?? ""); }
+        public override void FromTreeAttributes(ITreeAttribute t, IWorldAccessor world) { base.FromTreeAttributes(t, world); Braked = t.GetBool("braked", true); Winding = t.GetBool("winding"); Notch = Math.Clamp(t.GetInt("notch", 2), 0, Lets.Length - 1); AutoOrder = Math.Clamp(t.GetInt("autoOrder", 0), -1, 1); AutoStuck = t.GetString("autoStuck", ""); primed = false; atLevel = false; }
         public override void OnBlockRemoved() { view?.Dispose(); view = null; base.OnBlockRemoved(); }
         public override void OnBlockUnloaded() { view?.Dispose(); view = null; base.OnBlockUnloaded(); }
     }

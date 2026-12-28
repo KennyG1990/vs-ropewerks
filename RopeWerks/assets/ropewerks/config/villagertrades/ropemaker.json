@@ -1,0 +1,13 @@
+{
+  "trade": "ropemaker",
+  "name": "rope maker",
+  "doing": "making rope",
+  "skill": "cloth",
+  "makes": [
+    { "code": "coil-flax", "keep": 4 },
+    { "code": "coil-reed", "keep": 2 },
+    { "code": "coil-leather", "keep": 2 },
+    { "code": "ladder-flax", "keep": 2 },
+    { "code": "ladder-reed", "keep": 1 }
+  ]
+}

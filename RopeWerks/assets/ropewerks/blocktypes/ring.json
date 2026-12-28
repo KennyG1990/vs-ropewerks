@@ -1,0 +1,35 @@
+{
+	code: "ring",
+	class: "RopeWerks.Ring",
+	entityClass: "RopeWerks.Ring",
+	variantgroups: [ { code: "side", states: ["up", "north", "east", "south", "west", "down"] } ],
+	creativeinventory: { "general": ["*-up"], "mechanics": ["*-up"], "ropewerks": ["*-up"] },
+	blockmaterial: "Metal",
+	materialDensity: 250,
+	resistance: 4,
+	maxstacksize: 16,
+	lightAbsorption: 0,
+	sidesolid: { all: false }, sideopaque: { all: false }, sideao: { all: false },
+	shapeByType: {
+		"*-up": { base: "ropewerks:block/ring", rotateX: 0 },
+		"*-down": { base: "ropewerks:block/ring", rotateX: 180 },
+		"*-north": { base: "ropewerks:block/ring", rotateX: 270 },
+		"*-south": { base: "ropewerks:block/ring", rotateX: 90 },
+		"*-east": { base: "ropewerks:block/ring", rotateZ: 270 },
+		"*-west": { base: "ropewerks:block/ring", rotateZ: 90 }
+	},
+	collisionSelectionBoxesByType: {
+		"*-up": [ { x1: 0.25, y1: 0, z1: 0.25, x2: 0.75, y2: 0.56, z2: 0.75 } ],
+		"*-down": [ { x1: 0.25, y1: 0.44, z1: 0.25, x2: 0.75, y2: 1.0, z2: 0.75 } ],
+		"*-north": [ { x1: 0.25, y1: 0.25, z1: 0.44, x2: 0.75, y2: 0.75, z2: 1.0 } ],
+		"*-south": [ { x1: 0.25, y1: 0.25, z1: 0, x2: 0.75, y2: 0.75, z2: 0.56 } ],
+		"*-east": [ { x1: 0, y1: 0.25, z1: 0.25, x2: 0.56, y2: 0.75, z2: 0.75 } ],
+		"*-west": [ { x1: 0.44, y1: 0.25, z1: 0.25, x2: 1.0, y2: 0.75, z2: 0.75 } ]
+	},
+	textures: { "iron": { base: "game:block/metal/sheet/iron1" }, "dark": { base: "game:block/metal/ingot/iron" } },
+	drops: [ { type: "block", code: "ring-up", quantity: { avg: 1 } } ],
+	attributes: { atlasMass: 25, atlasLeaky: true, handbook: { groupBy: ["ring-*"] } },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.8 },
+	sounds: { place: "game:block/anvil", walk: "game:walk/stone", break: "game:block/anvil", hit: "game:block/anvil" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}

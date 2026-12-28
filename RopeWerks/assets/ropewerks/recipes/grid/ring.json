@@ -1,0 +1,34 @@
+[
+ {
+  "ingredientPattern": "_R_,NHN,_P_",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "R": {
+    "type": "item",
+    "code": "game:rod-iron"
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-iron"
+   },
+   "P": {
+    "type": "item",
+    "code": "game:metalplate-iron"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "ring-up",
+   "quantity": 2
+  }
+ }
+]

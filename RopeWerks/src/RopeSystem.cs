@@ -11,7 +11,7 @@ using Vintagestory.API.Server;
 
 namespace RopeWerks
 {
-    public enum RopeAct { TakeEnd, HaulIn, LetOut, CoilUp, Cut }
+    public enum RopeAct { TakeEnd, HaulIn, LetOut, CoilUp, Cut, TieCloth }
 
     [ProtoContract]
     public sealed class RopeDeed
@@ -21,6 +21,8 @@ namespace RopeWerks
         [ProtoMember(3)] public bool EndB;
         /// <summary>Where along it, for a cut.</summary>
         [ProtoMember(4)] public double Along;
+        [ProtoMember(5)] public string Cloth;
+        [ProtoMember(6)] public int Corner;
     }
 
     /// <summary>Server side: tying, throwing, hauling in and coiling up. How the rope then behaves is Atlas Core's business.</summary>
@@ -32,26 +34,38 @@ namespace RopeWerks
         public const double Reach = 5.5;
 
         ICoreServerAPI sapi;
+        BridgeApi bridgeApi;
         public IAtlasPhysicsApi Atlas { get; private set; }
 
         public override double ExecuteOrder() => .5;
 
+        public static bool Rests(ICoreAPI api) => api?.ObjectCache != null && api.ObjectCache.TryGetValue("villagers.off", out var off) && off is string[] mods && Array.IndexOf(mods, "ropewerks") >= 0;
+
         public override void Start(ICoreAPI api)
         {
             api.RegisterItemClass("RopeWerks.Coil", typeof(ItemCoil));
-            api.RegisterBlockClass("RopeWerks.Winch", typeof(BlockWinch)); api.RegisterBlockEntityClass("RopeWerks.Winch", typeof(WinchEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.WinchPower", typeof(WinchPower)); api.RegisterBlockClass("RopeWerks.Hinge", typeof(BlockHinge)); api.RegisterBlockEntityClass("RopeWerks.Hinge", typeof(HingeEntity));
+            api.RegisterBlockClass("RopeWerks.Winch", typeof(BlockWinch)); api.RegisterBlockEntityClass("RopeWerks.Winch", typeof(WinchEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.WinchPower", typeof(WinchPower)); api.RegisterBlockClass("RopeWerks.Hinge", typeof(BlockHinge)); api.RegisterBlockEntityClass("RopeWerks.Hinge", typeof(HingeEntity)); api.RegisterBlockClass("RopeWerks.Ring", typeof(BlockRing)); api.RegisterBlockEntityClass("RopeWerks.Ring", typeof(RingEntity)); api.RegisterBlockClass("RopeWerks.Anchor", typeof(BlockAnchor)); api.RegisterBlockEntityClass("RopeWerks.Anchor", typeof(AnchorEntity));
             api.Network.RegisterChannel("ropewerks").RegisterMessageType<RopeDeed>();
         }
 
         public override void StartServerSide(ICoreServerAPI api)
         {
             sapi = api;
+            if (Rests(api)) { api.Logger.Notification("[ropewerks] resting (switched off by Kin & Craft)."); return; }
             Atlas = api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) ? raw as IAtlasPhysicsApi : null;
             if (Atlas == null) { api.Logger.Error("[ropewerks] Atlas Core is missing, ropes will not work"); return; }
             api.Network.GetChannel("ropewerks").SetMessageHandler<RopeDeed>(Do);
             api.Event.RegisterGameTickListener(Hands, 50);
             Atlas.RopeBroke += (a, b) => { if (a.Note == WinchEntity.Mark) (a.Note, b.Note) = ("", a.Note); Sound("effect/roperip", a.PointAt(a.Length), 32); };
             Atlas.RopeCameOff += (r, _) => Sound("effect/ropestretch", r.PointAt(0), 16);
+            bridgeApi = new BridgeApi(api, Atlas);
+            bridgeApi.Register();
+        }
+
+        public override void Dispose()
+        {
+            bridgeApi?.Unregister();
+            base.Dispose();
         }
 
         void Sound(string name, Vec3d at, float range = 16) => sapi.World.PlaySoundAt(new AssetLocation("game:sounds/" + name), at.X, at.Y, at.Z, null, true, range);
@@ -67,12 +81,15 @@ namespace RopeWerks
             const double off = .08; var on = new Vec3d(hit.X + n.X * off, hit.Y + n.Y * off, hit.Z + n.Z * off);
             var block = sapi.World.BlockAccessor.GetBlock(sel.Position);
             if (block == null || block.Id == 0 || block.GetCollisionBoxes(sapi.World.BlockAccessor, sel.Position) is not { Length: > 0 }) { Tell(by, "cannot-tie"); return null; }
+            if (block is BlockRing ringBlock) on = ringBlock.KnotOffset();
+            else if (block is BlockAnchor) on = BlockAnchor.KnotOffset.Clone();
             float facing = (float)Math.Atan2(-n.X, n.Z);
             if (n.X == 0 && n.Z == 0) facing = by.Entity.Pos.Yaw;
             // A ladder's rungs lie across the way it faces.
             facing = sel.Face.IsHorizontal ? (sel.Face.Axis == EnumAxis.Z ? 0 : GameMath.PIHALF) : GameMath.PIHALF * MathF.Round(facing / GameMath.PIHALF);
             if (Atlas.TryFindAboard(sel.Position, out var ship, out var cell)) return Faced(RopeEnd.ToBody(ship.Id, new Vec3d(cell.X + on.X, cell.Y + on.Y, cell.Z + on.Z), cell), facing);
-            if (!sapi.World.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return null;
+            var needAccess = WeightOps.RequiresBuildAccessToTie(sapi.World, Atlas, sel.Position) ? EnumBlockAccessFlags.BuildOrBreak : EnumBlockAccessFlags.Use;
+            if (!sapi.World.Claims.TryAccess(by, sel.Position, needAccess)) return null;
             return Faced(RopeEnd.ToWorld(new Vec3d(sel.Position.X + on.X, sel.Position.Y + on.Y, sel.Position.Z + on.Z), sel.Position), facing);
         }
         static RopeEnd Faced(RopeEnd e, float f) { e.Facing = f; return e; }
@@ -84,7 +101,7 @@ namespace RopeWerks
             return b?.Attributes?["atlasCloth"].AsBool() == true;
         }
 
-        Vec3d Where(RopeEnd e) => e.Tie == RopeTie.Body ? Atlas.GetBody(e.BodyId)?.LocalToWorld(e.At) : e.Tie == RopeTie.World ? e.At : null;
+        Vec3d Where(RopeEnd e) => e.Tie == RopeTie.Body ? Atlas.GetBody(e.BodyId)?.LocalToWorld(e.At) : e.Tie == RopeTie.World ? e.At : e.Tie == RopeTie.Cloth ? Atlas.GetCloth(e.ClothId)?.CornerAt(e.Corner) : null;
 
         public void Tie(IServerPlayer by, ItemSlot slot, BlockSelection sel)
         {
@@ -220,7 +237,33 @@ namespace RopeWerks
         void Do(IServerPlayer by, RopeDeed m)
         {
             if (by?.Entity == null || !by.Entity.Alive || Atlas == null || !Guid.TryParse(m?.Rope ?? "", out var id) || Atlas.GetRope(id) is not { } r) return;
-            var eye = by.Entity.Pos.XYZ.Add(0, 1.6, 0); var at = r.PointAt(m.What == RopeAct.Cut ? m.Along : m.EndB ? r.Length : 0);
+            var eye = by.Entity.Pos.XYZ.Add(0, 1.6, 0);
+            if (m.What == RopeAct.TieCloth)
+            {
+                var slotC = by.InventoryManager.ActiveHotbarSlot;
+                if (slotC?.Itemstack?.Collectible is not ItemCoil || ItemCoil.RopeOf(slotC.Itemstack) != id || !InHandOf(r, by) || OnWinch(r)) return;
+                if (r.A.Tie == RopeTie.Cloth) return;
+                if (!Guid.TryParse(m.Cloth ?? "", out var cid) || Atlas.GetCloth(cid) is not { } cloth) return;
+                int corner = GameMath.Clamp(m.Corner, 0, 3);
+                var cAt = cloth.CornerAt(corner);
+                if (cAt.DistanceTo(eye) > Math.Min(by.WorldData.PickingRange, Reach) + 3) return;
+                foreach (var ce in cloth.Corners) if (ce.Tie == RopeTie.World && ce.Cell != null && !sapi.World.Claims.TryAccess(by, ce.Cell, EnumBlockAccessFlags.Use)) return;
+                foreach (var existing in Atlas.Ropes)
+                {
+                    RopeEnd other = existing.A.Tie == RopeTie.Cloth && existing.A.ClothId == cid ? existing.B : existing.B.Tie == RopeTie.Cloth && existing.B.ClothId == cid ? existing.A : null;
+                    if (other?.Tie == RopeTie.World && other.Cell != null && !sapi.World.Claims.TryAccess(by, other.Cell, EnumBlockAccessFlags.Use)) return;
+                }
+                double far = (Where(r.A) ?? r.PointAt(0)).DistanceTo(cAt);
+                if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
+                double len = Math.Max(.5, Math.Min(r.Full, far * 1.003 + .02));
+                if (r.Tension > 60) len = Math.Max(len, r.Length);
+                Atlas.TieRope(id, true, RopeEnd.ToCloth(cloth.Id, corner));
+                Atlas.SetRopeLength(id, len, r.Full);
+                slotC.Itemstack = null; slotC.MarkDirty();
+                Sound("effect/ropestretch", cAt);
+                return;
+            }
+            var at = r.PointAt(m.What == RopeAct.Cut ? m.Along : m.EndB ? r.Length : 0);
             if (at.DistanceTo(eye) > Math.Min(by.WorldData.PickingRange, Reach) + 3) return;
             if (m.What == RopeAct.Cut) { Cut(by, r, m.Along); return; }
             var end = m.EndB ? r.B : r.A;
@@ -282,16 +325,18 @@ namespace RopeWerks
             }
         }
 
-        /// <summary>What parts this rope: a knife, or for chain a chisel and a hammer in the other hand.</summary>
+        /// <summary>What parts this rope: a knife, or for chain a chisel and a hammer in the other hand. Only RopeWerks coil/ladder ropes may be cut.</summary>
         public static bool Cuts(IPlayer p, IRope r)
         {
+            if (p?.Entity?.World == null || r?.Spec == null || string.IsNullOrEmpty(r.Spec.Kind)) return false;
+            if (p.Entity.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil) return false;
             EnumTool? In(ItemSlot s) => s?.Itemstack?.Collectible.GetTool(s);
             return r.Spec.Chain ? In(p.InventoryManager.ActiveHotbarSlot) == EnumTool.Chisel && In(p.InventoryManager.OffhandHotbarSlot) == EnumTool.Hammer : In(p.InventoryManager.ActiveHotbarSlot) == EnumTool.Knife;
         }
 
         void Cut(IServerPlayer by, IRope r, double along)
         {
-            if (!double.IsFinite(along) || !Cuts(by, r)) return;
+            if (!double.IsFinite(along) || ItemOf(r) == null || !Cuts(by, r)) return;
             // Whose post it is tied to decides who may cut it.
             foreach (var e in new[] { r.A, r.B }) if (e.Tie == RopeTie.World && e.Cell != null && !sapi.World.Claims.TryAccess(by, e.Cell, EnumBlockAccessFlags.Use)) return;
             var at = r.PointAt(along); var id = r.Id;

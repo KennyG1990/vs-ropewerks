@@ -1,0 +1,29 @@
+{
+	code: "anchor",
+	class: "RopeWerks.Anchor",
+	entityClass: "RopeWerks.Anchor",
+	variantgroups: [ { code: "side", loadFromProperties: "abstract/horizontalorientation" } ],
+	behaviors: [ { name: "HorizontalOrientable" } ],
+	creativeinventory: { "general": ["*-north"], "mechanics": ["*-north"], "ropewerks": ["*-north"] },
+	blockmaterial: "Metal",
+	materialDensity: 2400,
+	resistance: 6,
+	maxstacksize: 4,
+	lightAbsorption: 0,
+	sidesolid: { all: false }, sideopaque: { all: false }, sideao: { all: false },
+	shapeByType: {
+		"*-north": { base: "ropewerks:block/anchor", rotateY: 0 },
+		"*-east": { base: "ropewerks:block/anchor", rotateY: 270 },
+		"*-south": { base: "ropewerks:block/anchor", rotateY: 180 },
+		"*-west": { base: "ropewerks:block/anchor", rotateY: 90 }
+	},
+	collisionSelectionBoxes: [
+		{ x1: 0.08, y1: 0, z1: 0.12, x2: 0.92, y2: 0.98, z2: 0.88 }
+	],
+	textures: { "iron": { base: "game:block/metal/sheet/iron1" }, "dark": { base: "game:block/metal/ingot/iron" }, "wood": { base: "game:block/wood/debarked/oak" } },
+	drops: [ { type: "block", code: "anchor-north", quantity: { avg: 1 } } ],
+	attributes: { atlasMass: 900, atlasLeaky: true, atlasGrip: 4.0, handbook: { groupBy: ["anchor-*"] } },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.35 },
+	sounds: { place: "game:block/anvil", walk: "game:walk/stone", break: "game:block/anvil", hit: "game:block/anvil" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}
