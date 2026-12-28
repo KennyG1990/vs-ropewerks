@@ -46,6 +46,7 @@ namespace RopeWerks
         public override void Start(ICoreAPI api)
         {
             api.RegisterItemClass("RopeWerks.Coil", typeof(ItemCoil));
+            api.RegisterItemClass("RopeWerks.Trolley", typeof(ItemTrolley));
             api.RegisterBlockClass("RopeWerks.Winch", typeof(BlockWinch)); api.RegisterBlockEntityClass("RopeWerks.Winch", typeof(WinchEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.WinchPower", typeof(WinchPower)); api.RegisterBlockClass("RopeWerks.Hinge", typeof(BlockHinge)); api.RegisterBlockEntityClass("RopeWerks.Hinge", typeof(HingeEntity)); api.RegisterBlockClass("RopeWerks.Ring", typeof(BlockRing)); api.RegisterBlockEntityClass("RopeWerks.Ring", typeof(RingEntity)); api.RegisterBlockClass("RopeWerks.Anchor", typeof(BlockAnchor)); api.RegisterBlockEntityClass("RopeWerks.Anchor", typeof(AnchorEntity)); api.RegisterBlockClass("RopeWerks.Hook", typeof(BlockHook));
             api.Network.RegisterChannel("ropewerks").RegisterMessageType<RopeDeed>();
         }
@@ -60,6 +61,13 @@ namespace RopeWerks
             api.Event.RegisterGameTickListener(Hands, 50);
             Atlas.RopeBroke += (a, b) =>
             {
+                // Preserve Fang & Forge harpoon note on Piece 2 so both halves stay cuttable and protected from CoilUp/TakeEnd.
+                if (IsHarpoonRope(a))
+                {
+                    string hTok = HarpoonNoteOf(a.Note);
+                    if (!string.IsNullOrEmpty(hTok) && !IsHarpoonRope(b))
+                        b.Note = string.IsNullOrEmpty(b.Note) ? hTok : hTok + ";" + b.Note;
+                }
                 // Winch drum and hookB belong to original end B -> transfer to b; hookA stays on a.
                 if (HookOps.HasToken(a.Note, WinchEntity.Mark)) { a.Note = HookOps.RemoveToken(a.Note, WinchEntity.Mark); b.Note = HookOps.AddToken(b.Note, WinchEntity.Mark); }
                 if (HookOps.HasToken(a.Note, HookOps.HookBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.HookBToken); b.Note = HookOps.AddToken(b.Note, HookOps.HookBToken); }
@@ -247,6 +255,15 @@ namespace RopeWerks
 
         /// <summary>Its end B sits on a winch and stays there. What hands do, they do to end A.</summary>
         public static bool OnWinch(IRope r) => r != null && HookOps.HasToken(r.Note, WinchEntity.Mark);
+        /// <summary>Zero-DLL Fang &amp; Forge harpoon rope convention: Note starts with "fangforge:harpoon:".</summary>
+        public static bool IsHarpoonRope(IRope r) => r?.Note != null && r.Note.StartsWith("fangforge:harpoon:", StringComparison.Ordinal);
+        static string HarpoonNoteOf(string note)
+        {
+            if (string.IsNullOrEmpty(note)) return "";
+            int semi = note.IndexOf(';');
+            string head = semi >= 0 ? note.Substring(0, semi) : note;
+            return head.StartsWith("fangforge:harpoon:", StringComparison.Ordinal) ? head : "";
+        }
         static bool InHandOf(IRope r, IServerPlayer p) => (OnWinch(r) ? r.A : r.B) is { Tie: RopeTie.Hand } e && e.EntityId == p.Entity?.EntityId;
 
         /// <summary>The rest of a coil is only in the hand while its rope is.</summary>
@@ -326,7 +343,7 @@ namespace RopeWerks
             switch (m.What)
             {
                 case RopeAct.FitHook:
-                    if (end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false }) return;
+                    if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false }) return;
                     if (HookOps.HasHook(r, m.EndB)) return;
                     var hSlot = by.InventoryManager.ActiveHotbarSlot;
                     if (!HookOps.IsHookItem(hSlot?.Itemstack)) return;
@@ -378,7 +395,7 @@ namespace RopeWerks
                     }
                     break;
                 case RopeAct.TakeEnd:
-                    if (end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false } kind) return;
+                    if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false } kind) return;
                     if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
@@ -389,7 +406,7 @@ namespace RopeWerks
                     Atlas.TieRope(id, !OnWinch(r), RopeEnd.InHand(by.Entity.EntityId));
                     break;
                 case RopeAct.HaulIn or RopeAct.LetOut:
-                    if (end.Tie == RopeTie.Loose || r.Spec.Grip == RopeGrip.Ladder) return;
+                    if (IsHarpoonRope(r) || end.Tie == RopeTie.Loose || r.Spec.Grip == RopeGrip.Ladder) return;
                     if (OnWinch(r)) { long told0 = sapi.World.ElapsedMilliseconds; if (told0 - (lastTold.TryGetValue(by.PlayerUID, out var t9) ? t9 : 0) > 900) { lastTold[by.PlayerUID] = told0; Tell(by, "winch-use"); } return; }
                     long now = sapi.World.ElapsedMilliseconds, was = lastPull.TryGetValue(by.PlayerUID, out var w) ? w : 0; if (now - was < 60) return;
                     lastPull[by.PlayerUID] = now;
@@ -418,7 +435,7 @@ namespace RopeWerks
                     if ((now / 100) % 6 == 0) Sound("effect/ropestretch", at, 8);
                     break;
                 case RopeAct.CoilUp:
-                    if (ItemOf(r) is not { } item) return;
+                    if (IsHarpoonRope(r) || ItemOf(r) is not { } item) return;
                     // Off its post, or unhook the fitted hook on a loose winch end, while keeping the line on the drum.
                     if (OnWinch(r))
                     {
@@ -450,18 +467,18 @@ namespace RopeWerks
             }
         }
 
-        /// <summary>What parts this rope: a knife, or for chain a chisel and a hammer in the other hand. Only RopeWerks coil/ladder ropes may be cut.</summary>
+        /// <summary>What parts this rope: a knife, or for chain a chisel and a hammer in the other hand. Works on RopeWerks ropes and Fang &amp; Forge harpoon lines.</summary>
         public static bool Cuts(IPlayer p, IRope r)
         {
             if (p?.Entity?.World == null || r?.Spec == null || string.IsNullOrEmpty(r.Spec.Kind)) return false;
-            if (p.Entity.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil) return false;
+            if (!IsHarpoonRope(r) && p.Entity.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil) return false;
             EnumTool? In(ItemSlot s) => s?.Itemstack?.Collectible.GetTool(s);
             return r.Spec.Chain ? In(p.InventoryManager.ActiveHotbarSlot) == EnumTool.Chisel && In(p.InventoryManager.OffhandHotbarSlot) == EnumTool.Hammer : In(p.InventoryManager.ActiveHotbarSlot) == EnumTool.Knife;
         }
 
         void Cut(IServerPlayer by, IRope r, double along)
         {
-            if (!double.IsFinite(along) || ItemOf(r) == null || !Cuts(by, r)) return;
+            if (!double.IsFinite(along) || (ItemOf(r) == null && !IsHarpoonRope(r)) || !Cuts(by, r)) return;
             // Whose post it is tied to decides who may cut it.
             foreach (var e in new[] { r.A, r.B }) if (e.Tie == RopeTie.World && e.Cell != null && !sapi.World.Claims.TryAccess(by, e.Cell, EnumBlockAccessFlags.Use)) return;
             var at = r.PointAt(along); var id = r.Id;
