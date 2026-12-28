@@ -49,6 +49,7 @@ namespace RopeWerks
 
         bool HoldsTiedCoil => ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack) is { } id && atlas?.GetRope(id) is { } hr && !RopeSystem.OnWinch(hr) && hr.A.Tie != RopeTie.Cloth;
         bool HoldsHook => HookOps.IsHookItem(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
+        ItemTrolley HeldTrolley => capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible as ItemTrolley;
 
         static bool IsForeignLadder(ICoreClientAPI capi, IRope r) => r?.Spec != null && r.Spec.Grip == RopeGrip.Ladder && capi.World.GetItem(new AssetLocation(r.Spec.Kind)) is not ItemCoil;
 
@@ -149,7 +150,7 @@ namespace RopeWerks
                 {
                     if (candEnd == 0) continue;
                     bool endB = candEnd == 2;
-                    bool canFit = holdsHook && (endB ? r.B : r.A).Tie == RopeTie.Loose && r.Spec.Grip != RopeGrip.Ladder && !HookOps.HasHook(r, endB);
+                    bool canFit = holdsHook && !RopeSystem.IsHarpoonRope(r) && (endB ? r.B : r.A).Tie == RopeTie.Loose && r.Spec.Grip != RopeGrip.Ladder && !HookOps.HasHook(r, endB);
                     bool canUnclip = !holdsHook && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == true && HookOps.CanOneClickUnclip(atlas, r, endB);
                     bool canTakeHook = !holdsHook && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == true && (endB ? r.B : r.A).Tie == RopeTie.Loose && HookOps.HasHook(r, endB) && HookOps.CountHookedToRope(atlas, r.Id, endB) == 0;
                     if (!canFit && !canUnclip && !canTakeHook) continue;
@@ -158,7 +159,7 @@ namespace RopeWerks
                 {
                     if (candEnd == 0) continue;
                     bool endB = candEnd == 2;
-                    if ((endB ? r.B : r.A).Tie != RopeTie.Loose || r.Spec.Grip == RopeGrip.Ladder || HookOps.HasHook(r, endB)) continue;
+                    if (RopeSystem.IsHarpoonRope(r) || (endB ? r.B : r.A).Tie != RopeTie.Loose || r.Spec.Grip == RopeGrip.Ladder || HookOps.HasHook(r, endB)) continue;
                 }
                 (best, Aimed, Along, End) = (beside / wide, r, s, candEnd);
             }
@@ -202,7 +203,7 @@ namespace RopeWerks
             if (Aimed == null) return;
             var c = capi.World.Player.Entity.Controls; bool ctrl = capi.Input.KeyboardKeyStateRaw[(int)GlKeys.ControlLeft] || c.CtrlKey;
             e.Handled = true;
-            if (End != 0 && HoldsHook && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && Aimed.Spec.Grip != RopeGrip.Ladder)
+            if (End != 0 && HoldsHook && !RopeSystem.IsHarpoonRope(Aimed) && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && Aimed.Spec.Grip != RopeGrip.Ladder)
             {
                 Send(RopeAct.FitHook);
                 return;
@@ -216,20 +217,25 @@ namespace RopeWerks
         {
             if (End != 0 && ctrl)
             {
-                if (atlas.Climbing == null && !IsForeignLadder(capi, Aimed)) Send(RopeAct.CoilUp);
+                if (atlas.Climbing == null && !IsForeignLadder(capi, Aimed) && !RopeSystem.IsHarpoonRope(Aimed)) Send(RopeAct.CoilUp);
+                return;
+            }
+            if (atlas.Climbing == null && HeldTrolley is { } trolley && !Aimed.Spec.Straight && Aimed.Spec.Grip != RopeGrip.None)
+            {
+                Hang(trolley.TraverseMode);
                 return;
             }
             if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2)) { Send(RopeAct.UnclipHook); return; }
-            if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder) { Send(RopeAct.TakeEnd); return; }
+            if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { Send(RopeAct.TakeEnd); return; }
             if (atlas.Climbing != null) return;
-            if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && End != 0) { (pulled, pressed, held, pullIn) = (Aimed.Id, true, 0, 0); return; }
-            Hang();
+            if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { (pulled, pressed, held, pullIn) = (Aimed.Id, true, 0, 0); return; }
+            Hang(RopeTraverse.Climb);
         }
 
-        void Hang()
+        void Hang(RopeTraverse mode = RopeTraverse.Climb)
         {
             if (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None) return;
-            if (atlas.GrabRope(Aimed.Id, Along)) return;
+            if (atlas.GrabRope(Aimed.Id, Along, mode)) return;
             // Nobody hangs on a piece that lies in the grass. A few steps on, where it comes down, they can.
             bool flat = System.Math.Abs(Aimed.PointAt(System.Math.Min(Aimed.Length, Along + 1)).Y - Aimed.PointAt(System.Math.Max(0, Along - 1)).Y) < .5; string why = flat ? "lies-flat" : "no-room";
             capi.TriggerIngameError(this, why, Lang.Get("ropewerks:" + why));
@@ -275,17 +281,22 @@ namespace RopeWerks
                 return hooked >= HookOps.MaxRopes ? L("hook-full") : L("hint-clip-hook", hooked, HookOps.MaxRopes);
             }
             if (aimedCloth != null) return L("hint-tie-cloth");
-            if (Aimed == null) return atlas.Climbing != null ? L("hint-climbing") : "";
+            if (Aimed == null) return atlas.Climbing != null ? L(HeldTrolley != null ? "hint-ziplining" : "hint-climbing") : "";
             var name = L("hint-rope", Name(Aimed), Aimed.Length.ToString("0.#"), (Aimed.Tension / 9.81).ToString("0"), Math.Round(Aimed.Strain * 100).ToString("0"));
             bool ladder = Aimed.Spec.Grip == RopeGrip.Ladder;
             bool foreignLadder = IsForeignLadder(capi, Aimed);
+            bool harpoon = RopeSystem.IsHarpoonRope(Aimed);
             string does;
-            if (End != 0 && HoldsHook && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && !ladder)
+            if (atlas.Climbing == null && HeldTrolley != null && !Aimed.Spec.Straight && Aimed.Spec.Grip != RopeGrip.None)
+                does = L("hint-zipline");
+            else if (End != 0 && HoldsHook && !harpoon && At.Tie == RopeTie.Loose && !HookOps.HasHook(Aimed, End == 2) && !ladder)
                 does = L("hint-fit-hook");
             else if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2))
                 does = L("hint-unclip-hook");
             else if (End != 0 && At.Tie == RopeTie.Loose && HookOps.HasHook(Aimed, End == 2) && RopeSystem.OnWinch(Aimed))
                 does = L("hint-hook-loose");
+            else if (harpoon)
+                does = Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb");
             else
                 does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : "hint-knot");
             if (atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
