@@ -38,7 +38,7 @@ Never played Vintage Story? You do not need to. This gets you from nothing to a 
 
 ### 1. Get the game
 
-Buy and install **Vintage Story** from [vintagestory.at](https://www.vintagestory.at), start it once and log in. This mod is made for version **1.22.7**.
+Buy and install **Vintage Story** from [vintagestory.at](https://www.vintagestory.at), start it once and log in. This mod is made for version **1.22.8**.
 
 ### 2. Put the mods in
 
@@ -81,11 +81,23 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 
 | File | What it is |
 |---|---|
-| [Atlas Core 0.3.0-rc.9](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.9) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.8](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.8) | This mod |
-| [Horizons & Hulls and Harbour 0.1.0-rc.8](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.8) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
+| [Atlas Core 0.3.0-rc.10](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.10) | The physics. **Required.** |
+| [RopeWerks 0.1.0-rc.9](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.9) | This mod |
+| [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
+
+---
+
+## Which mod does what
+
+| | What it is for | What it leaves to the others |
+|---|---|---|
+| **[Atlas Core](https://github.com/KennyG1990/vs-atlas-core)** | The physics: weight, air, water, collisions, how a rope pulls and how a blade lifts. Everything else stands on it | It adds no ships and no ropes to build |
+| **RopeWerks** (this one) | The ropes you build with: coils, chains, winches, hooks, pulleys, ladders, drawbridges | It adds no ships. Ships work without it |
+| **[Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls)** | The ships: hulls, balloons, engines, rotors, wings, helm, gauges, berths | It adds no ropes or winches. It works without RopeWerks |
+
+Atlas Core is always required. The other two are your choice: one of them, or both.
 
 ---
 
@@ -153,7 +165,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.8/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.8/tests)
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.9/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.9/tests)
 
 ## Licence
 
