@@ -114,12 +114,8 @@ namespace RopeWerks
 
         ItemStack BucketItem() => sapi.World.GetItem(new AssetLocation("ropewerks:cablebucket")) is { } i ? new ItemStack(i) : null;
 
-        /// <summary>A line belongs to whoever may use both of its wheels: what goes round comes from one end and belongs at the other. Says so to anybody else.</summary>
-        public bool MayRun(Cable line, IServerPlayer by) => new[] { line.Stands[0], line.Stands[^1] }.All(end => sapi.World.Claims.TryAccess(by, CellOf(end), EnumBlockAccessFlags.Use));
-        /// <summary>Whether somebody may reach into a line at a place. On claimed land that is for its owner to say. Over free land it is for whoever the line belongs to.</summary>
-        public bool MayTouch(Cable line, IServerPlayer by, BlockPos at) => sapi.World.Claims.TryAccess(by, at, EnumBlockAccessFlags.Use) && (sapi.World.Claims.Get(at) is { Length: > 0 } || MayRun(line, by));
-        /// <summary>Somebody takes a line down by hand and gets all that hangs on it.</summary>
-        public void Fetch(Cable line, IServerPlayer by) { if (MayRun(line, by)) TakeDown(line, by); }
+        /// <summary>Somebody takes a line down by hand and gets all that hangs on it. For that both of its wheels have to be theirs to use: what goes round comes from one end and belongs at the other.</summary>
+        public void Fetch(Cable line, IServerPlayer by) { foreach (var end in new[] { line.Stands[0], line.Stands[^1] }) if (!sapi.World.Claims.TryAccess(by, CellOf(end), EnumBlockAccessFlags.Use)) return; TakeDown(line, by); }
 
         /// <summary>A wheel is gone, and the line comes down with it. Without a saddle the rope hangs from its neighbours.</summary>
         public void StandGone(BlockPos p)
@@ -282,7 +278,7 @@ namespace RopeWerks
         void Do(IServerPlayer by, CableDeed m)
         {
             if (by.Entity?.Alive != true || !lines.TryGetValue(m.Line, out var r) || !double.IsFinite(m.At)) return; var line = r.Line; var at = line.Place(m.At, out _); var slot = by.InventoryManager.ActiveHotbarSlot; void Tell(string key) => by.SendIngameError("ropewerks-" + key, Lang.GetL(by.LanguageCode, "ropewerks:" + key));
-            if (at.DistanceTo(by.Entity.Pos.XYZ.Add(0, by.Entity.LocalEyePos.Y, 0)) > RopeSystem.Reach + 2 || !MayTouch(line, by, CellOf(at))) return; double Far(CableBucket b) { double d = Math.Abs(line.Now(b) - line.Around(m.At)); return Math.Min(d, line.Loop - d); }
+            if (at.DistanceTo(by.Entity.Pos.XYZ.Add(0, by.Entity.LocalEyePos.Y, 0)) > RopeSystem.Reach + 2 || !sapi.World.Claims.TryAccess(by, CellOf(at), EnumBlockAccessFlags.Use)) return; double Far(CableBucket b) { double d = Math.Abs(line.Now(b) - line.Around(m.At)); return Math.Min(d, line.Loop - d); }
             if (m.What == CableAct.Clamp)
             {
                 if (slot?.Itemstack?.Collectible.Code.Path != "cablebucket") return; if (line.Buckets.Any(b => Far(b) < Cable.Closest)) { Tell("cable-too-close"); return; }
@@ -294,7 +290,6 @@ namespace RopeWerks
                 case CableAct.Unclamp:
                     line.Buckets.Remove(near); line.Weigh(); foreach (var s in goods.Append(BucketItem())) Give(s, by, by.Entity.Pos.XYZ); r.Dirty = true; break;
                 case CableAct.Put when slot is { Empty: false }:
-                    if (ItemCoil.RopeOf(slot.Itemstack) != null) { Tell("cable-bucket-tied"); return; }
                     var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!CableBoxes.Into(sapi.World, goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(line, near, goods); r.Dirty = true; break;
                 case CableAct.Take when goods.Count > 0:
                     var last = goods[^1]; goods.RemoveAt(goods.Count - 1); Give(last, by, by.Entity.Pos.XYZ); Fill(line, near, goods); r.Dirty = true; break;

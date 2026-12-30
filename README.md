@@ -151,7 +151,7 @@ Two wheels, an endless rope, and buckets that go round all day. Ore comes down t
 | **The lever** | Right-click a wheel: run or hold. `Shift`: run the other way. `Ctrl`: take the whole line down, rope, buckets and all |
 | **The screw** | On top of a wheel, five notches. Tighter hangs less deep and slips less, and has less left before it breaks |
 
-It stops when a bucket would hit something, and the wheel says where. Nobody has to stay near it.
+It stops when a bucket would hit something, and the wheel says where. Nobody has to stay near it. A line over free land is open to everybody, so claim the land under the parts you want for yourself.
 
 ### What it bears
 
