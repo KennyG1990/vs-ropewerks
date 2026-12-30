@@ -425,7 +425,7 @@ namespace RopeWerks
         bool Friends(IServerPlayer by, string owner, string crew)
         {
             if (sapi.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships != null) return WeightOps.SameGroup(sapi, by, owner);
-            var groups = crew?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups?.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
+            var groups = crew?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups?.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString()) && !WeightOps.OpenToAll(sapi, g.GroupUid)) == true;
         }
 
         /// <summary>
