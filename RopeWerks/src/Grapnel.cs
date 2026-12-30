@@ -152,7 +152,7 @@ namespace RopeWerks
             if (Atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.InHand(by.Entity.EntityId), RopeEnd.Loose(), .8, full, new[] { hand, hand.AddCopy(look.X * .8, look.Y * .8, look.Z * .8) }) is not { } r) return;
             if (spliced) r.Note = HookOps.AddToken(HookOps.AddToken(r.Note, HookOps.SpliceAToken), HookOps.SpliceBToken); r.Note = HookOps.AddToken(r.Note, Fluke.B);
             Atlas.SetRopeLength(r.Id, length, full); var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d(); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3;
-            slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); UseUp(r, by); Sound("effect/swoosh", stand.XYZ);
+            slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); UseUp(r, by); Sound("effect/swoosh", stand.XYZ);
         }
 
         /// <summary>Hand over hand, as long as the button is held. Loose rope comes in quickly. When the grapnel itself is there, coil and grapnel are in the hands again.</summary>

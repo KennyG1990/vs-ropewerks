@@ -303,7 +303,7 @@ namespace RopeWerks
                 var made = Atlas.AddRope(coil.SpecOf(slot.Itemstack), end, RopeEnd.InHand(by.Entity.EntityId), Math.Min(full, Math.Max(.6, at.DistanceTo(Atlas.PosInWorld(by.Entity).XYZ.Add(0, 1.1, 0)) * 1.05 + .3)), full);
                 if (made == null) return;
                 if (spliced) made.Note = HookOps.AddToken(HookOps.AddToken(made.Note, HookOps.SpliceAToken), HookOps.SpliceBToken);
-                slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N")); slot.MarkDirty();
+                slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N")); slot.MarkDirty();
                 Sound("effect/ropestretch", at);
                 return;
             }
@@ -558,7 +558,7 @@ namespace RopeWerks
             var made = Atlas.AddRope(coil.SpecOf(slot.Itemstack), end, RopeEnd.InHand(by.Entity.EntityId), initLen, full);
             if (made == null) return false;
             if (spliced) made.Note = HookOps.AddToken(HookOps.AddToken(made.Note, HookOps.SpliceAToken), HookOps.SpliceBToken);
-            slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N"));
+            slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N"));
             slot.MarkDirty();
             Sound("effect/ropestretch", at);
             return true;
