@@ -38,6 +38,30 @@ namespace RopeHands
             }
         }
 
+        // ------------------------------------------------------------ somebody else winds, and one looks on
+
+        IEnumerable<double> Watch()
+        {
+            foreach (var w in Site(-270, new Vec3d(6.5, 0, 4.5))) yield return w; const int H = 9; var at = P(2, H, 0); WinchEntity There() => Is<WinchEntity>(at); WinchEntity Here() => capi.World.BlockAccessor.GetBlockEntity(at) as WinchEntity; Guid id = default, stone = default;
+            foreach (var w in Server(() =>
+            {
+                Set("stonebricks-granite", -3, 2, H - 1, H - 1, -1, 1); Set("stonebricks-granite", -3, -3, 0, H - 1, -1, 1); Set("ropewerks:winch-east", 2, H, 0); var ba = Yard.Sapi.World.BlockAccessor; var end = WinchPower.End((BlockWinch)ba.GetBlock(at)); var axle = at.AddCopy(end); ba.SetBlock(Yard.Id("creativerotor-" + end.Code), axle.AddCopy(end)); string why = ""; var rod = ba.GetBlock(new AssetLocation("game:woodenaxle-" + (end.Axis == EnumAxis.X ? "we" : "ns")));
+                if (!rod.TryPlaceBlock(Yard.Sapi.World, Yard.Player, new ItemStack(rod), new BlockSelection { Position = axle, Face = BlockFacing.UP, HitPosition = new Vec3d(.5, 0, .5) }, ref why)) throw new Exception("the axle cannot stand there: " + why); ((BlockWinch)ba.GetBlock(at)).tryConnect(Yard.Sapi.World, Yard.Player, at, end);
+            })) yield return w; yield return 1.5;
+            foreach (var w in Server(() =>
+            {
+                There().PutOn(Yard.Player, new DummySlot(Coil("iron").Roll(30)), Coil("iron")); var r = There().Rope; id = r.Id; Known.SetRopeLength(id, 7, 30); var hang = r.PointAt(0); var b = Known.CreateBody("stone", new Vec3d(hang.X, y0 + 1.2, hang.Z)); b.SetBlock(0, 0, 0, "game:rock-granite"); stone = b.Id; Known.TieRope(id, false, RopeEnd.ToBody(b.Id, new Vec3d(.5, 1, .5), new BlockPos(0, 0, 0, 0)));
+            })) yield return w; yield return 3; Look(At(3, 5, .5)); foreach (var w in Shot("o1-hangs")) yield return w;
+            // Somebody else is at the lever. What this player's own game knows has to follow what the server does.
+            double rope = 0, body = 0, went = 0; int wrong = 0, looks = 0; var levers = new List<int>(); foreach (bool free in new[] { false, false, true, true })
+            {
+                foreach (var w in Server(() => There().Lever(free))) yield return w; yield return .6; levers.Add(Here()?.Gear ?? 9); if (Here()?.Gear != There().Gear) wrong++; double from = Known.GetRope(id).Length;
+                for (int i = 0; i < 12; i++) { yield return .2; var (a, b) = (Known.GetRope(id), Here()?.Rope); looks++; rope = Math.Max(rope, b == null ? 99 : Math.Abs(a.Length - b.Length)); body = Math.Max(body, Seen.GetBody(stone) is { } s ? s.Position.DistanceTo(Known.GetBody(stone).Position) : 99); }
+                went += Math.Abs(Known.GetRope(id).Length - from); Look(At(3, 5, .5)); foreach (var w in Shot("o2-lever-" + levers.Count)) yield return w;
+            }
+            Check("somebody else reels in, stops, lets go and stops: the one who looks on sees the same lever, the same rope and the same weight", wrong == 0 && levers.SequenceEqual(new[] { 1, 0, -1, 0 }) && went > 1 && rope < .8 && body < .8, $"levers {string.Join(" ", levers)}, wrong {wrong}, {went:0.0} blocks went, the rope differs by {rope:0.00} at most and the weight by {body:0.00} in {looks} looks");
+        }
+
         // ------------------------------------------------------------ down a rope on the trolley
 
         IEnumerable<double> Zip()
