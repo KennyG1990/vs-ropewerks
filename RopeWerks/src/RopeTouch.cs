@@ -145,8 +145,8 @@ namespace RopeWerks
                 }
                 return;
             }
-            // With a coil in the hand a block is there to be tied to, also right beside another knot.
-            if (wall < reach && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil) return;
+            // With a coil in the hand a block or an animal is there to be tied to, also right beside another knot or behind another rope.
+            if ((wall < reach || capi.World.Player.CurrentEntitySelection?.Entity?.WatchedAttributes.GetBool("atlasHarnessed") == true) && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil) return;
             // Shift + right-click empty-handed on a cast-off-able iron ring or anchor yields to BlockRing/BlockAnchor CastOff.
             if (wall < reach && climbing == null && AimingLooseWeightCastOff(me)) return;
             bool atCleat = AimingBoardingLadderCleat(me);

@@ -249,12 +249,10 @@ namespace RopeWerks
                 }
                 // Both knots on the same ship or sled, and something in between: the rope goes over it.
                 bool lashed = false;
-                if (rope.A.Tie == RopeTie.Body && end.Tie == RopeTie.Body && rope.A.BodyId == end.BodyId && rope.Guides.Count == 0 && fiber && Atlas.GetBody(end.BodyId) is { } under && Lashing.Over(Atlas, sapi.World.BlockAccessor, under, rope.A.At, end.At) is { Count: > 0 } bends)
+                if (BendsOver(rope, end, fiber, out double way) is { } bends)
                 {
-                    double way = 0; var last = rope.A.At; foreach (var (to, _) in bends) { way += last.DistanceTo(to); last = to; } way += last.DistanceTo(end.At);
                     if (way > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), way.ToString("0.#")); return; }
-                    foreach (var (to, cell) in bends) Atlas.AddRopeGuide(id, new RopeGuide { At = RopeEnd.ToBody(end.BodyId, to, cell), Friction = .25, Turns = 0 });
-                    rope.Note = HookOps.AddToken(rope.Note, Lashing.Token); lashed = true;
+                    LayOver(rope, end.BodyId, bends); lashed = true;
                 }
                 double far = PathLength(rope, at, false);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return; }
@@ -274,7 +272,7 @@ namespace RopeWerks
                     if (hc > 0) HookOps.GiveHooks(sapi.World, Atlas, by, hc, at);
                     Atlas.RemoveRope(id);
                 }
-                else { Atlas.TieRope(id, true, end); Atlas.SetRopeLength(id, length, rope.Full); }
+                else { Atlas.TieRope(id, true, end); if (lashed) Atlas.SetRopeLength(id, length, rope.Full); else DrawIn(id, length); }
                 slot.Itemstack = null; slot.MarkDirty();
                 Sound(hookedClip ? "effect/latch" : "effect/ropestretch", at);
                 return;
@@ -304,6 +302,58 @@ namespace RopeWerks
             Sound("effect/ropestretch", at);
         }
 
+        // ------------------------------------------------------------ tied down over something
+
+        /// <summary>Where a rope between two knots on one body bends over what stands between them. Null when nothing does.</summary>
+        List<(Vec3d At, BlockPos Cell)> BendsOver(IRope rope, RopeEnd end, bool fiber, out double way)
+        {
+            way = 0; if (!fiber || rope.A.Tie != RopeTie.Body || end.Tie != RopeTie.Body || rope.A.BodyId != end.BodyId || rope.Guides.Count > 0 || Atlas.GetBody(end.BodyId) is not { } body) return null;
+            var bends = Lashing.Over(Atlas, sapi.World.BlockAccessor, body, rope.A.At, end.At); if (bends.Count == 0) return null;
+            var last = rope.A.At; foreach (var (to, _) in bends) { way += last.DistanceTo(to); last = to; } way += last.DistanceTo(end.At); return bends;
+        }
+
+        void LayOver(IRope rope, Guid body, List<(Vec3d At, BlockPos Cell)> bends)
+        {
+            foreach (var (to, cell) in bends) Atlas.AddRopeGuide(rope.Id, new RopeGuide { At = RopeEnd.ToBody(body, to, cell), Friction = .25, Turns = 0 });
+            rope.Note = HookOps.AddToken(rope.Note, Lashing.Token);
+        }
+
+        readonly HashSet<Guid> apart = new();
+        /// <summary>Tied down while the ship or the sled was still blocks in the world: once that is one body, the rope lies over the cargo like any other lashing.</summary>
+        void Joined(IRope r)
+        {
+            if (r.A.Tie != RopeTie.Body || r.B.Tie != RopeTie.Body || r.A.BodyId != r.B.BodyId) { if (r.A.Tie == RopeTie.World && r.B.Tie == RopeTie.World) apart.Add(r.Id); else apart.Remove(r.Id); return; }
+            if (!apart.Remove(r.Id) || r.Spec == null || r.Spec.Grip == RopeGrip.Ladder || r.Spec.Straight || OnWinch(r)) return;
+            if (BendsOver(r, r.B, !r.Spec.Chain, out double way) is not { } bends || way > r.Full || r.Length > way * 2 + 1) return;
+            LayOver(r, r.B.BodyId, bends); Atlas.SetRopeLength(r.Id, way * 1.003 + .02, r.Full);
+        }
+
+        // ------------------------------------------------------------ hand over hand
+
+        readonly Dictionary<Guid, (double To, long Until)> drawn = new();
+        const double HandOverHand = .15, Snug = 200;
+
+        /// <summary>
+        /// Makes a rope this long. More of it runs out at once. Less of it takes two hands and a moment, and they stop as long as it does not come easily:
+        /// a rope that lies round a sled or under a hull would otherwise throw it about.
+        /// </summary>
+        public void DrawIn(Guid id, double to)
+        {
+            if (Atlas?.GetRope(id) is not { } r) return;
+            if (to >= r.Length - HandOverHand) { drawn.Remove(id); Atlas.SetRopeLength(id, to, r.Full); }
+            else drawn[id] = (to, sapi.World.ElapsedMilliseconds + 20000);
+        }
+
+        void Draw()
+        {
+            if (drawn.Count == 0) return;
+            foreach (var (id, (to, until)) in drawn.ToList())
+            {
+                if (Atlas.GetRope(id) is not { } r || r.A.Tie == RopeTie.Loose || r.B.Tie == RopeTie.Loose || r.Length <= to + .001 || sapi.World.ElapsedMilliseconds > until) { drawn.Remove(id); continue; }
+                if (r.Tension < Snug) Atlas.SetRopeLength(id, Math.Max(to, r.Length - HandOverHand), r.Full);
+            }
+        }
+
         /// <summary>Ties a coil of rope or chain directly to a harnessed draft animal (zero-DLL via WatchedAttributes).</summary>
         public bool TieToEntity(IServerPlayer by, ItemSlot slot, Entity target)
         {
@@ -330,7 +380,7 @@ namespace RopeWerks
                 if (rope.Tension > 60) length = Math.Max(length, rope.Length);
                 end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, !onWinch) ? SplicedEfficiency : KnottedEfficiency;
                 Atlas.TieRope(id, !onWinch, end);
-                Atlas.SetRopeLength(id, length, rope.Full);
+                DrawIn(id, length);
                 slot.Itemstack = null; slot.MarkDirty();
                 Sound("effect/ropestretch", at);
                 return true;
@@ -394,8 +444,11 @@ namespace RopeWerks
 
         void Hands(float dt)
         {
+            Draw();
+            if (apart.Count > 0) apart.RemoveWhere(id => Atlas.GetRope(id) == null);
             foreach (var r in Atlas.Ropes)
             {
+                Joined(r);
                 if (OnWinch(r) && r.A.Tie == RopeTie.Hand)
                 {
                     var holder = (sapi.World.GetEntityById(r.A.EntityId) as EntityPlayer)?.Player as IServerPlayer;
@@ -419,7 +472,7 @@ namespace RopeWerks
                 double far = PathLength(r, handPos, false), want = GameMath.Clamp(far * 1.04 + .35, .6, r.Full);
                 // Round a corner the straight way is too short: then it pays out by the pull on it.
                 if (r.Tension > 250) want = Math.Min(r.Full, Math.Max(want, r.Length + .25));
-                if (want > r.Length + .05 || want < r.Length - 1.2 && r.Tension < 120) Atlas.SetRopeLength(r.Id, want, r.Full);
+                if (want > r.Length + .05 || want < r.Length - 1.2 && r.Tension < 120) DrawIn(r.Id, want);
                 double holdLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, true), r.Spec.Chain);
                 if (r.Tension < holdLimit || far < r.Full) continue;
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
@@ -727,6 +780,8 @@ namespace RopeWerks
         /// <summary>True when either end or any intermediate guide rides on an unanchored moving physics body.</summary>
         bool HasMovableBody(IRope r)
         {
+            // From one place on a ship to another it can haul the ship nowhere.
+            if (r.A.Tie == RopeTie.Body && r.B.Tie == RopeTie.Body && r.A.BodyId == r.B.BodyId && r.Guides.All(g => g.At.Tie == RopeTie.Body && g.At.BodyId == r.A.BodyId)) return false;
             bool Moves(RopeEnd e) => e != null && e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { IsAnchored: false };
             if (Moves(r.A) || Moves(r.B)) return true;
             var guides = r.Guides;

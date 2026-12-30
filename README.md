@@ -18,6 +18,7 @@ In most games a rope is a picture of a rope. You click it, and you are at the to
 - **Winches with a proper gearbox.** Reel in, locked, release. Set how fast it lets go, from a crawl to *look out below*. One windmill drives as many as you can fit on its axle.
 - **Climb, rappel, swing.** Tie one end, step over the edge, go.
 - **Rope ladders** that you roll up and take with you.
+- **Tie cargo down.** Knot a rope to one rail of a ship or a sled and to the other, and it goes up and over whatever stands between them.
 - **Throw a line.** Aim, let go, and the coil flies as far as it can.
 - **Lift things.** Slings of two, four, as many ropes as you like, and the load is shared among them the way it really is.
 - **A rigging manual in the game** that a crane crew would recognise. The sums in it are the sums of the trade. Learn it here, and it is true outside.
@@ -81,8 +82,8 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 
 | File | What it is |
 |---|---|
-| [Atlas Core 0.3.0-rc.10](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.10) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.9](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.9) | This mod |
+| [Atlas Core 0.3.0-rc.11](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.11) | The physics. **Required.** |
+| [RopeWerks 0.1.0-rc.10](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.10) | This mod |
 | [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
@@ -165,7 +166,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.9/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.9/tests)
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.10/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.9/tests)
 
 ## Licence
 

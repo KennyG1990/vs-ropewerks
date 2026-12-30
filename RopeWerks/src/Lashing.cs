@@ -12,7 +12,7 @@ namespace RopeWerks
     {
         /// <summary>What a lashing carries in its note, so that others can tell it from a rope that only happens to have both ends aboard.</summary>
         public const string Token = "lash:1";
-        const double Gap = .05, Longest = 24; const int Most = 8;
+        const double Gap = .035, Longest = 24; const int Most = 8;
 
         /// <summary>The edges that the rope bends over, from the first knot to the second. Empty when nothing stands in between.</summary>
         public static List<(Vec3d At, BlockPos Cell)> Over(IAtlasPhysicsApi atlas, IBlockAccessor blocks, ISubGridBody body, Vec3d a, Vec3d b)
@@ -33,7 +33,7 @@ namespace RopeWerks
             // What the line itself runs into, and whatever stands on that. Not the roof high above it.
             double At(double t) => a.Y + (b.Y - a.Y) * t; var on = all.Where(q => Math.Min(At(q.T0), At(q.T1)) < q.Top && Math.Max(At(q.T0), At(q.T1)) > q.Low).ToList(); var rest = all.Except(on).ToList();
             for (bool more = on.Count > 0; more;) { var next = rest.Where(q => on.Any(o => q.T0 < o.T1 && q.T1 > o.T0 && q.Low < o.Top + .12 && q.Top > o.Top)).ToList(); more = next.Count > 0; on.AddRange(next); rest = rest.Except(next).ToList(); }
-            if (on.Count == 0) return bends;
+            if (on.Count == 0 || on.Any(q => q.Cell.Y >= y1)) return bends;          // nothing in between, or a mast or a wall that no rope is thrown over
             // Pulled tight it touches only the outermost edges.
             var points = new List<(double S, double Y, BlockPos Cell)> { (0, a.Y, null), (len, b.Y, null) }; foreach (var q in on) { points.Add((Math.Max(.001, q.T0 * len - Gap), q.Top + Gap, q.Cell)); points.Add((Math.Min(len - .001, q.T1 * len + Gap), q.Top + Gap, q.Cell)); }
             var hull = new List<(double S, double Y, BlockPos Cell)>(); double Bend((double S, double Y, BlockPos) p, (double S, double Y, BlockPos) q, (double S, double Y, BlockPos) r) => (q.S - p.S) * (r.Y - p.Y) - (q.Y - p.Y) * (r.S - p.S);
