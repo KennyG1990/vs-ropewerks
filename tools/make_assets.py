@@ -58,7 +58,8 @@ def barrel(name, x0, x1, r, tex): return [box(f"{name}{k}", [x0, 8 - r, 8 - r * 
 beam = barrel("beam", 0, 16, 8, "wood") + barrel("band1", 1.4, 3.2, 8.12, "iron") + barrel("band2", 12.8, 14.6, 8.12, "iron") + [box(f"strap{i}", [x, 16, -7], [x + 1.4, 16.3, 8], "iron") for i, x in enumerate((1.6, 13))]
 (A / "shapes/block/hinge.json").write_text(json.dumps({"textureWidth": 16, "textureHeight": 16, "textures": {k: paint[k] for k in ("wood", "iron")}, "elements": beam}, separators=(",", ":")), "utf-8")
 # The cableway. A wheel that lies flat: the disc turns with the rope and is drawn by itself, the block shows its hub. The rope runs 12.8 sixteenths from the middle.
-def flat(name, r, y0, y1, tex, n=8): w = r * math.tan(math.pi / (2 * n)); return [box(f"{name}{k}", [8 - r, y0, 8 - w], [8 + r, y1, 8 + w], tex, ([8, 8, 8], "Y", 180 / n * k)) for k in range(n)]
+def flat(name, r, y0, y1, tex, n=8): w = r * math.tan(math.pi / (2 * n)); return [box(f"{name}{k}", [8 - r, round(y0 - .02 * k, 2), 8 - w], [8 + r, round(y1 + .02 * k, 2), 8 + w], tex, ([8, 8, 8], "Y", 180 / n * k)) for k in range(n)]          # each a hair higher, or they flicker
+
 disc = flat("groove", 12.4, 7.2, 8.8, "wood") + flat("rimlow", 13.6, 6.5, 7.2, "plank") + flat("rimhigh", 13.6, 8.8, 9.5, "plank") + [box("strap1", [-5, 9.5, 7.2], [21, 9.9, 8.8], "iron"), box("strap2", [7.2, 9.5, -5], [8.8, 9.9, 21], "iron")]
 hub = [box("hub", [6, 4.6, 6], [10, 11.4, 10], "iron"), box("hub2", [6, 4.6, 6], [10, 11.4, 10], "iron", ([8, 8, 8], "Y", 45)), box("screwbar", [5, 14.2, 7.4], [11, 15.2, 8.6], "wood"), box("spindle", [7.4, 11.4, 7.4], [8.6, 16, 8.6], "iron")]
 stub = [box("stub", [6.6, 0, 6.6], [9.4, 16, 9.4], "wood"), box("stub2", [6.6, 0, 6.6], [9.4, 16, 9.4], "wood", ([8, 8, 8], "Y", 45))]
