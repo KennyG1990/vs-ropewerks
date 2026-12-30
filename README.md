@@ -18,6 +18,7 @@ In most games a rope is a picture of a rope. You click it, and you are at the to
 - **Winches with a proper gearbox.** Reel in, locked, release. Set how fast it lets go, from a crawl to *look out below*. One windmill drives as many as you can fit on its axle.
 - **Climb, rappel, swing.** Tie one end, step over the edge, go.
 - **Rope ladders** that you roll up and take with you.
+- **Tie cargo down.** Knot a rope to one rail of a ship or a sled and to the other, and it goes up and over whatever stands between them.
 - **Throw a line.** Aim, let go, and the coil flies as far as it can.
 - **Lift things.** Slings of two, four, as many ropes as you like, and the load is shared among them the way it really is.
 - **A rigging manual in the game** that a crane crew would recognise. The sums in it are the sums of the trade. Learn it here, and it is true outside.
@@ -25,6 +26,8 @@ In most games a rope is a picture of a rope. You click it, and you are at the to
 | | |
 |---|---|
 | ![A rope that carried too much](docs/media/snap.gif) | ![The winch with its lever and brake screw](docs/media/winch.png) |
+
+![A rope tied over timber on a sled, seen from the side and from the front](docs/media/cargo.jpg)
 
 Everything you see here was recorded in the running game. No strings attached. Well.
 
@@ -81,8 +84,8 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 
 | File | What it is |
 |---|---|
-| [Atlas Core 0.3.0-rc.10](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.10) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.9](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.9) | This mod |
+| [Atlas Core 0.3.0-rc.11](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.11) | The physics. **Required.** |
+| [RopeWerks 0.1.0-rc.10](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.10) | This mod |
 | [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
@@ -106,6 +109,7 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | | How |
 |---|---|
 | **Tie** | Right-click a block with a coil. The coil pays out while you walk. Right-click another block to tie the other end |
+| **Tie cargo down** | Both knots on the same ship or sled: the rope goes up over what stands between them |
 | **Take hold, climb** | Right-click a rope or its knot. `W` up, `S` down, `Shift` slides, `A` and `D` swing, `Space` lets go. At the top keep `W` pressed to step off |
 | **Haul in** | Hold right-click on a knot. With `Shift` it lets rope out. By hand you pull about 70 kg |
 | **Throw** | Tie one end, aim into the air, hold right-click, let go |
@@ -115,7 +119,7 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | **Longer** | Two coils side by side in the crafting grid, up to 100 blocks |
 | **Stronger** | Two or three coils below each other in the grid are laid into one thick rope |
 | **Ladder** | Right-click an edge with a rope ladder. It unrolls downwards |
-| **Iron ring & anchor** | Bolt an iron ring to up to 8 blocks to make a loose weight that lifts, drops and auto-settles; or forge a 900 kg fluked iron anchor that bites the seabed and lifts straight up on a hand crank |
+| **Iron ring & anchor** | Bolt an iron ring to up to 64 blocks and they are one loose weight. It lifts, swings and drops, and once it lies still it is blocks again. While something bears it, from below, at its side or from above, it stays where it is; or forge a 900 kg fluked iron anchor that bites the seabed and lifts straight up on a hand crank |
 
 ### The winch
 
@@ -165,7 +169,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.9/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · the tests live with [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls/tree/v0.1.0-rc.9/tests)
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.10/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
 
 ## Licence
 

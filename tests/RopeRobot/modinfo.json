@@ -1,0 +1,11 @@
+{
+  "type": "code",
+  "modid": "roperobot",
+  "name": "Rope Robot",
+  "version": "0.0.1",
+  "description": "Checks RopeWerks on a throwaway server. Never part of a release.",
+  "authors": ["Moshine"],
+  "side": "Server",
+  "requiredOnClient": false,
+  "dependencies": { "game": "1.22.8", "atlasphysics": "", "ropewerks": "" }
+}

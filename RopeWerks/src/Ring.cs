@@ -65,6 +65,8 @@ namespace RopeWerks
 
         public static bool IsRingOrAnchor(Block b) => b is BlockRing or BlockAnchor;
         public static bool IsLoadHardware(Block b) => b is BlockRing or BlockAnchor or BlockPulley;
+        /// <summary>Whether there is more to a load aboard than rings, anchors and pulleys.</summary>
+        static bool IsCargo(IWorldAccessor world, ISubGridBody ship, List<BlockPos> cells) => cells.Any(c => ship.GetBlockCode(c.X, c.Y, c.Z) is { Length: > 0 } code && !IsLoadHardware(world.GetBlock(new AssetLocation(code))));
 
         /// <summary>
         /// Server/client mass &amp; displacement matching AtlasCore Weights.Of + Matter.Density directly (zero drift).
@@ -195,7 +197,7 @@ namespace RopeWerks
         {
             var owners = new HashSet<string>(StringComparer.Ordinal);
             if (!string.IsNullOrWhiteSpace(actorUid)) owners.Add(actorUid.Trim());
-            var ba = world.BlockAccessor;
+            var ba = world.BlockAccessor; bool cargo = aboardShip != null && IsCargo(world, aboardShip, load);
             foreach (var p in load)
             {
                 BlockPos bePos = aboardShip != null ? atlas?.LivePos(aboardShip.Id, p.X, p.Y, p.Z) : p;
@@ -203,7 +205,7 @@ namespace RopeWerks
                 {
                     var be = ba.GetBlockEntity(bePos);
                     if (be is RingEntity re && !string.IsNullOrWhiteSpace(re.OwnerUid)) owners.Add(re.OwnerUid);
-                    else if (be is AnchorEntity ae && !string.IsNullOrWhiteSpace(ae.OwnerUid)) owners.Add(ae.OwnerUid);
+                    else if (!cargo && be is AnchorEntity ae && !string.IsNullOrWhiteSpace(ae.OwnerUid)) owners.Add(ae.OwnerUid);
                 }
                 if (aboardShip == null && world.Claims?.Get(p) is { Length: > 0 } claims)
                 {
@@ -382,19 +384,23 @@ namespace RopeWerks
             return result.Count < ship.BlockCount ? result : null;
         }
 
-        public static bool IsSupportedAshore(IBlockAccessor ba, List<BlockPos> load)
+        /// <summary>
+        /// Whether something bears a load ashore, and which block: one that it stands on, or one that it is fixed to at its side or from above, as on a ship.
+        /// Rings, anchors and pulleys belong to the load. That they stand beside something holds nothing.
+        /// </summary>
+        public static bool IsSupportedAshore(IBlockAccessor ba, List<BlockPos> load, out BlockPos by)
         {
-            var set = new HashSet<BlockPos>(load);
-            foreach (var p in load)
-            {
-                var below = p.DownCopy();
-                if (set.Contains(below)) continue;
-                if (ba.GetChunkAtBlockPos(below) == null) return true; // never drop at an unloaded chunk seam
-                var b = ba.GetBlock(below, BlockLayersAccess.MostSolid);
-                if (!IsFree(b)) return true;
-            }
+            by = null; var set = new HashSet<BlockPos>(load);
+            foreach (var face in Bearing)
+                foreach (var p in load)
+                {
+                    var next = p.AddCopy(face); if (set.Contains(next) || face != BlockFacing.DOWN && IsLoadHardware(ba.GetBlock(p, BlockLayersAccess.Solid))) continue;
+                    if (ba.GetChunkAtBlockPos(next) == null) return true; // never drop at an unloaded chunk seam
+                    if (!IsFree(ba.GetBlock(next, BlockLayersAccess.MostSolid))) { by = next; return true; }
+                }
             return false;
         }
+        static readonly BlockFacing[] Bearing = { BlockFacing.DOWN, BlockFacing.NORTH, BlockFacing.EAST, BlockFacing.SOUTH, BlockFacing.WEST, BlockFacing.UP };
 
         public static bool IsSupportedAboard(ISubGridBody ship, List<BlockPos> cells)
         {
@@ -409,9 +415,9 @@ namespace RopeWerks
             return false;
         }
 
-        public static bool IsConnectedToShip(ISubGridBody ship, List<BlockPos> cells)
+        public static bool IsConnectedToShip(ISubGridBody ship, List<BlockPos> cells, out BlockPos by)
         {
-            var set = new HashSet<(int, int, int)>();
+            by = null; var set = new HashSet<(int, int, int)>();
             foreach (var c in cells) set.Add((c.X, c.Y, c.Z));
             foreach (var c in cells)
             {
@@ -419,10 +425,28 @@ namespace RopeWerks
                 {
                     var n = (X: c.X + f.Normali.X, Y: c.Y + f.Normali.Y, Z: c.Z + f.Normali.Z);
                     if (set.Contains(n)) continue;
-                    if (!string.IsNullOrEmpty(ship.GetBlockCode(n.X, n.Y, n.Z))) return true;
+                    if (!string.IsNullOrEmpty(ship.GetBlockCode(n.X, n.Y, n.Z))) { by = c.AddCopy(f); return true; }
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// Aboard no land claim says whose a load is. The rings on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.
+        /// An anchor says whose the anchor is, and nothing about the cargo it stands beside.
+        /// </summary>
+        public static bool MayCastOff(ICoreAPI api, IAtlasPhysicsApi atlas, ISubGridBody ship, List<BlockPos> cells, IServerPlayer by)
+        {
+            if (by == null || by.HasPrivilege(Privilege.controlserver)) return true; bool owned = false, cargo = IsCargo(api.World, ship, cells);
+            foreach (var c in cells)
+            {
+                if (atlas.LivePos(ship.Id, c.X, c.Y, c.Z) is not { } at) continue;
+                string owner = api.World.BlockAccessor.GetBlockEntity(at) switch { RingEntity r => r.OwnerUid, AnchorEntity a when !cargo => a.OwnerUid, _ => null };
+                if (string.IsNullOrEmpty(owner)) continue; if (owner == by.PlayerUID) return true; owned = true;
+                var theirs = (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships;
+                if (theirs != null && by.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid))) return true;
+            }
+            return !owned;
         }
 
         /// <summary>
@@ -617,6 +641,56 @@ namespace RopeWerks
     }
 
     /// <summary>
+    /// What a ring or an anchor found when it last looked closely. While its load and the block that bears it are still there, and no rope pulls harder than it did, nothing can have come loose, and a glance is enough.
+    /// Looking closely means going from block to block through the whole load, and a wall full of rings does that all day long.
+    /// </summary>
+    sealed class AtRest
+    {
+        /// <summary>For so many milliseconds at most: something may have been built onto the load, or a rope pulls from another side.</summary>
+        const int Quiet = 3000, Pulled = 1000;
+        /// <summary>So many blocks of a large load at a time.</summary>
+        const int AtOnce = 8;
+        BlockPos[] load = Array.Empty<BlockPos>(); object[] was = Array.Empty<object>(); BlockPos by, low, high; Guid on; double pull; long until; int turn; RopeSystem system;
+
+        static object At(IBlockAccessor ba, ISubGridBody ship, BlockPos p) => ship != null ? ship.GetBlockCode(p.X, p.Y, p.Z) : ba.GetBlock(p, BlockLayersAccess.Solid);
+
+        /// <summary>Nothing came loose. Without a load the ring sits in something far too large to move, and without a block that bears it nobody can say which one it was.</summary>
+        public void Found(ICoreAPI api, ISubGridBody ship, List<BlockPos> cells, BlockPos bears)
+        {
+            var ba = api.World.BlockAccessor; load = cells?.ToArray() ?? Array.Empty<BlockPos>(); was = load.Select(p => At(ba, ship, p)).ToArray(); (by, on) = (bears, ship?.Id ?? default);
+            if (load.Length > 0) (low, high) = (new BlockPos(load.Min(p => p.X), load.Min(p => p.Y), load.Min(p => p.Z), 0), new BlockPos(load.Max(p => p.X), load.Max(p => p.Y), load.Max(p => p.Z), 0));
+            Pull(api, ship, out pull); until = api.World.ElapsedMilliseconds + (pull > 1 ? Pulled : Quiet);
+        }
+
+        public bool Still(ICoreAPI api, ISubGridBody ship)
+        {
+            if (api.World.ElapsedMilliseconds >= until || on != (ship?.Id ?? default)) return false; var ba = api.World.BlockAccessor;
+            for (int k = Math.Min(AtOnce, load.Length); k > 0; k--) { turn = (turn + 1) % load.Length; if (!Equals(At(ba, ship, load[turn]), was[turn])) return false; }
+            if (by != null && (ship != null ? string.IsNullOrEmpty(ship.GetBlockCode(by.X, by.Y, by.Z)) : WeightOps.IsFree(ba.GetBlock(by, BlockLayersAccess.MostSolid)))) return false;
+            return load.Length == 0 || Pull(api, ship, out double now) && now <= pull * 1.02 + 1;
+        }
+
+        /// <summary>What all ropes on it pull together. No answer when it hangs from a ship's winch: that may let go at any moment without pulling at all.</summary>
+        bool Pull(ICoreAPI api, ISubGridBody ship, out double all)
+        {
+            all = 0; if (load.Length == 0) return true;
+            bool Mine(RopeEnd e)
+            {
+                if (e?.Cell is not { } c || (ship != null ? e.Tie != RopeTie.Body || e.BodyId != ship.Id : e.Tie != RopeTie.World) || c.X < low.X || c.X > high.X || c.Y < low.Y || c.Y > high.Y || c.Z < low.Z || c.Z > high.Z) return false;
+                foreach (var p in load) if (p.X == c.X && p.Y == c.Y && p.Z == c.Z) return true;
+                return false;
+            }
+            foreach (var r in (system ??= api.ModLoader.GetModSystem<RopeSystem>()).Now)
+            {
+                bool mine = Mine(r.A) || Mine(r.B); var guides = r.Guides; for (int i = 0; !mine && i < guides.Count; i++) mine = Mine(guides[i].At); if (!mine) continue;
+                if (ship != null && (RopeSystem.OnWinch(r) || r.A.Tie == RopeTie.Hook || r.B.Tie == RopeTie.Hook)) return false;
+                all += r.Tension;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>
     /// Forged iron lifting ring bolted onto any face of a block. Marks a small cluster (up to 8 blocks) as a loose weight
     /// that falls when unsupported or lifts/drags when pulled past its static grip, and settles back to blocks at rest.
     /// Bolted to a house wall, cliff, or ship hull (&gt; 8 blocks or ship structure), it stays fixed as a tie-down ring.
@@ -651,13 +725,18 @@ namespace RopeWerks
             var oriented = world.GetBlock(CodeWithVariant("side", face.Code)) ?? this;
             if (!oriented.CanPlaceBlock(world, byPlayer, blockSel, ref failureCode)) return false;
             if (!oriented.DoPlaceBlock(world, byPlayer, blockSel, itemstack)) return false;
-            if (byPlayer?.PlayerUID is { Length: > 0 } uid && world.BlockAccessor.GetBlockEntity(blockSel.Position) is RingEntity re)
+            if (byPlayer?.PlayerUID is { Length: > 0 } uid && world.BlockAccessor.GetBlockEntity(blockSel.Position) is RingEntity re && !Theirs(world, byPlayer as IServerPlayer, hostPos, face))
             {
                 re.OwnerUid = uid;
                 re.MarkDirty(false);
             }
             return true;
         }
+
+        /// <summary>Whether this is cargo aboard that somebody else has a ring on. One more ring does not make it the property of whoever bolts it on.</summary>
+        bool Theirs(IWorldAccessor world, IServerPlayer by, BlockPos host, BlockFacing side)
+            => by != null && api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) && raw is IAtlasPhysicsApi atlas && atlas.TryFindAboard(host, out var ship, out var cell)
+            && WeightOps.CollectRingLoadAboard(world, atlas, ship, cell.AddCopy(side), side) is { } cells && !WeightOps.MayCastOff(api, atlas, ship, cells, by);
 
         public override ItemStack OnPickBlock(IWorldAccessor world, BlockPos pos)
         {
@@ -685,7 +764,7 @@ namespace RopeWerks
 
     public sealed class RingEntity : BlockEntity
     {
-        IAtlasPhysicsApi atlas;
+        IAtlasPhysicsApi atlas; readonly AtRest rest = new();
         public string OwnerUid;
 
         public override void Initialize(ICoreAPI api)
@@ -715,10 +794,9 @@ namespace RopeWerks
             if (atlas == null || Block is not BlockRing) return;
             if (atlas.TryFindAboard(Pos, out var ship, out var cell))
             {
-                if (ship.Tags.ContainsKey("atlasLoose")) return;
-                WatchAboard(ship, cell);
+                if (!ship.Tags.ContainsKey("atlasLoose") && !rest.Still(Api, ship)) WatchAboard(ship, cell);
             }
-            else if (Pos.dimension == 0)
+            else if (Pos.dimension == 0 && !rest.Still(Api, null))
             {
                 WatchAshore();
             }
@@ -729,23 +807,23 @@ namespace RopeWerks
             var ba = Api.World.BlockAccessor;
             if (ba.GetBlock(Pos, BlockLayersAccess.Solid).Id != Block.Id) return;
             var load = WeightOps.CollectRingLoadAshore(Api.World, atlas, Pos, Side);
-            if (load == null) return;
-            if (!WeightOps.IsSupportedAshore(ba, load))
+            if (load == null) { rest.Found(Api, null, null, null); return; }
+            if (!WeightOps.IsSupportedAshore(ba, load, out var by))
             {
                 if (WeightOps.CanAutoDropAcrossClaim(Api.World, load))
-                    WeightOps.LoosenAshore(Api, atlas, load, false);
+                    WeightOps.LoosenAshore(Api, atlas, load, false); else rest.Found(Api, null, load, null);          // somebody else's land: it stays
                 return;
             }
             var (_, effWeight, grip) = WeightOps.WeighLoad(Api.World, atlas, load, null);
             var (pulled, _, _) = WeightOps.EvaluateRopes(Api, atlas, load, null, effWeight, grip);
-            if (pulled) WeightOps.LoosenAshore(Api, atlas, load, false);
+            if (pulled) WeightOps.LoosenAshore(Api, atlas, load, false); else rest.Found(Api, null, load, by);
         }
 
         void WatchAboard(ISubGridBody ship, BlockPos cell)
         {
             var cells = WeightOps.CollectRingLoadAboard(Api.World, atlas, ship, cell, Side);
-            if (cells == null) return;
-            if (!WeightOps.IsConnectedToShip(ship, cells))
+            if (cells == null) { rest.Found(Api, ship, null, null); return; }
+            if (!WeightOps.IsConnectedToShip(ship, cells, out var by))
             {
                 WeightOps.PartFromShip(Api, atlas, ship, cells, false);
                 return;
@@ -754,6 +832,7 @@ namespace RopeWerks
             var (pulled, anyTied, releasingWinch) = WeightOps.EvaluateRopes(Api, atlas, cells, ship, effWeight, grip);
             if (pulled || (anyTied && releasingWinch && !WeightOps.IsSupportedAboard(ship, cells)))
                 WeightOps.PartFromShip(Api, atlas, ship, cells, false);
+            else rest.Found(Api, ship, cells, by);
         }
 
         public void CastOff(IServerPlayer by)
@@ -764,6 +843,7 @@ namespace RopeWerks
                 if (ship.Tags.ContainsKey("atlasLoose")) return;
                 var cells = WeightOps.CollectRingLoadAboard(Api.World, atlas, ship, cell, Side);
                 if (cells == null) { Tell(by, "ring-cant-cast"); return; }
+                if (!WeightOps.MayCastOff(Api, atlas, ship, cells, by)) { Tell(by, "ring-not-yours"); return; }
                 WeightOps.PartFromShip(Api, atlas, ship, cells, false, by?.PlayerUID);
                 return;
             }
@@ -837,7 +917,7 @@ namespace RopeWerks
 
     public sealed class AnchorEntity : BlockEntity
     {
-        IAtlasPhysicsApi atlas;
+        IAtlasPhysicsApi atlas; readonly AtRest rest = new();
         public string OwnerUid;
 
         public override void Initialize(ICoreAPI api)
@@ -865,9 +945,9 @@ namespace RopeWerks
             if (atlas == null || Block is not BlockAnchor) return;
             if (atlas.TryFindAboard(Pos, out var ship, out var cell))
             {
-                if (ship.Tags.ContainsKey("atlasLoose") || ship.BlockCount <= 1) return;
+                if (ship.Tags.ContainsKey("atlasLoose") || ship.BlockCount <= 1 || rest.Still(Api, ship)) return;
                 var cells = new List<BlockPos> { cell.Copy() };
-                if (!WeightOps.IsConnectedToShip(ship, cells))
+                if (!WeightOps.IsConnectedToShip(ship, cells, out var by))
                 {
                     WeightOps.PartFromShip(Api, atlas, ship, cells, true);
                     return;
@@ -876,21 +956,22 @@ namespace RopeWerks
                 var (pulled, anyTied, releasingWinch) = WeightOps.EvaluateRopes(Api, atlas, cells, ship, effWeight, grip);
                 if (pulled || (anyTied && releasingWinch && !WeightOps.IsSupportedAboard(ship, cells)))
                     WeightOps.PartFromShip(Api, atlas, ship, cells, true);
+                else rest.Found(Api, ship, cells, by);
             }
-            else if (Pos.dimension == 0)
+            else if (Pos.dimension == 0 && !rest.Still(Api, null))
             {
                 var ba = Api.World.BlockAccessor;
                 if (ba.GetBlock(Pos, BlockLayersAccess.Solid).Id != Block.Id) return;
                 var load = new List<BlockPos> { Pos.Copy() };
-                if (!WeightOps.IsSupportedAshore(ba, load))
+                if (!WeightOps.IsSupportedAshore(ba, load, out var by))
                 {
                     if (WeightOps.CanAutoDropAcrossClaim(Api.World, load))
-                        WeightOps.LoosenAshore(Api, atlas, load, true);
+                        WeightOps.LoosenAshore(Api, atlas, load, true); else rest.Found(Api, null, load, null);
                     return;
                 }
                 var (_, effWeight, grip) = WeightOps.WeighLoad(Api.World, atlas, load, null);
                 var (pulled, _, _) = WeightOps.EvaluateRopes(Api, atlas, load, null, effWeight, grip);
-                if (pulled) WeightOps.LoosenAshore(Api, atlas, load, true);
+                if (pulled) WeightOps.LoosenAshore(Api, atlas, load, true); else rest.Found(Api, null, load, by);
             }
         }
 
@@ -900,7 +981,9 @@ namespace RopeWerks
             if (atlas.TryFindAboard(Pos, out var ship, out var cell))
             {
                 if (ship.Tags.ContainsKey("atlasLoose") || ship.BlockCount <= 1) return;
-                WeightOps.PartFromShip(Api, atlas, ship, new List<BlockPos> { cell.Copy() }, true, by?.PlayerUID);
+                var cells = new List<BlockPos> { cell.Copy() };
+                if (!WeightOps.MayCastOff(Api, atlas, ship, cells, by)) { by.SendIngameError("ropewerks-ring-not-yours", Lang.GetL(by.LanguageCode ?? "en", "ropewerks:ring-not-yours")); return; }
+                WeightOps.PartFromShip(Api, atlas, ship, cells, true, by?.PlayerUID);
                 return;
             }
             if (Pos.dimension != 0) return;
