@@ -8,6 +8,7 @@ using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
+using Vintagestory.GameContent;
 using Vintagestory.GameContent.Mechanics;
 
 namespace RopeWerks
@@ -235,6 +236,11 @@ namespace RopeWerks
             MarkDirty(); Sound("effect/latch");
         }
 
+        /// <summary>What a bridge says that is to be raised by hand while no hands are there.</summary>
+        public const string Nobody = "nobody at the crank";
+        /// <summary>Somebody of another mod's people within reach of the crank. Players turn it themselves, and neither beasts nor drifters turn anything.</summary>
+        bool Manned() => Api.World.GetNearestEntity(atlas.TryFindAboard(Pos, out var body, out var c) ? body.LocalToWorld(new Vec3d(c.X + .5, c.Y + .5, c.Z + .5)) : Pos.ToVec3d().Add(.5, .5, .5), 2.5f, 2.5f, e => e is EntityDressedHumanoid && e.Alive) != null;
+
         JointHandle BridgeAxle(IRope r, out ISubGridBody body)
         {
             body = r.A.Tie == RopeTie.Body ? atlas.GetBody(r.A.BodyId) : null;
@@ -291,7 +297,10 @@ namespace RopeWerks
 
             if (AutoOrder > 0)
             {
-                // Automated hand cranking when no shaft is attached.
+                // No shaft: somebody has to turn the crank. Until they are there the brake holds, and the order stands. Another winch may have raised the bridge meanwhile.
+                bool manned = Manned(); if (!manned && BridgeAxle(r, out _) is { } lifted && lifted.CurrentAngleRad >= 70 * GameMath.DEG2RAD) { FinishAuto(); atlas.DriveRope(r.Id, stopped); return; }
+                if (!manned) { if (AutoStuck != Nobody) { AutoStuck = Nobody; MarkDirty(); } autoStill = 0; Braked = true; atlas.DriveRope(r.Id, stopped); return; }
+                if (AutoStuck == Nobody) { AutoStuck = ""; Braked = false; (autoStands, autoCarried) = (r.Length, r.Tension); MarkDirty(); }
                 var axle = BridgeAxle(r, out _);
                 if (r.Length < .75 || (axle != null && axle.CurrentAngleRad >= 76 * GameMath.DEG2RAD))
                 {

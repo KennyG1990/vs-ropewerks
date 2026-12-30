@@ -42,6 +42,7 @@
 	"ring-needs-solid": "Bolt an iron ring onto a solid block.",
 	"ring-cant-cast": "This ring is bolted to something too large to come loose.",
 	"ring-claimed": "You do not have permission to loosen blocks here.",
+	"ring-not-yours": "Somebody else bolted this down. Only they and their group can cast it loose.",
 	"hook-needs-solid": "Bolt a lifting hook onto a solid block, or right-click a loose rope end to fit it there.",
 	"hook-full": "This hook already holds four ropes.",
 	"hook-help-release": "Release all ropes on this hook",
