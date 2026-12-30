@@ -1,0 +1,12 @@
+{
+	code: "cablebucket",
+	maxstacksize: 8,
+	storageFlags: 5,
+	shape: { base: "ropewerks:item/cablebucket" },
+	textures: { "wood": { base: "game:block/wood/debarked/oak" }, "plank": { base: "game:block/wood/planks/oak1" }, "iron": { base: "game:block/metal/sheet/iron1" }, "goods": { base: "game:block/soil/muddygravel" } },
+	creativeinventory: { "general": ["*"], "mechanics": ["*"], "ropewerks": ["*"] },
+	materialDensity: 600,
+	guiTransform: { translation: { x: 0, y: -3, z: 0 }, rotation: { x: -22, y: 35, z: 180 }, origin: { x: 0.5, y: 0.7, z: 0.5 }, scale: 1.1 },
+	groundTransform: { translation: { x: 0, y: 0, z: 0 }, origin: { x: 0.5, y: 0, z: 0.5 }, scale: 1.6 },
+	tpHandTransform: { translation: { x: -0.9, y: -0.9, z: -0.7 }, rotation: { x: 0, y: 12, z: 8 }, origin: { x: 0.5, y: 0.7, z: 0.5 }, scale: 0.5 }
+}

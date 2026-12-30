@@ -28,7 +28,7 @@ namespace RopeHands
     }
 
     /// <summary>Plays like a person in survival: looks, walks, and presses the same keys and mouse buttons, through the game's own input handlers. What it checks is what the server then has.</summary>
-    public sealed class Hands : ModSystem
+    public sealed partial class Hands : ModSystem
     {
         ICoreClientAPI capi; object game; MethodInfo down, up, mouse; Harmony harmony; static Hands me; IEnumerator<double> run; double wait; readonly HashSet<string> held = new();
         static IAtlasPhysicsApi Known => Yard.Sapi.ObjectCache["atlasphysics.api"] as IAtlasPhysicsApi;
@@ -55,7 +55,7 @@ namespace RopeHands
             harmony.Patch(AccessTools.Method("Vintagestory.Client.NoObf.SystemPlayerControl:SendServerPackets"), prefix: new HarmonyMethod(typeof(Hands), nameof(KeysReachThePlayer))); harmony.Patch(AccessTools.PropertyGetter(capi.Input.GetType(), "MouseGrabbed"), postfix: new HarmonyMethod(typeof(Hands), nameof(HoldsTheMouse)));
             api.ChatCommands.Create("hands").WithArgs(api.ChatCommands.Parsers.Word("part")).HandleWith(a =>
             {
-                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "busy" => Busy(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
+                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "cable" => Cable(), "grapnel" => Grapnel(), "lift" => Lift(), "knife" => Knife(), "zip" => Zip(), "watch" => Watch(), "busy" => Busy(), "knot" => Knot(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
             });
         }
         public override void Dispose() { harmony?.UnpatchAll("ropehands"); me = null; }
@@ -113,7 +113,7 @@ namespace RopeHands
             var bar = Yard.Player.InventoryManager.GetHotbarInventory();
             for (int i = 0; i < 10; i++)
             {
-                ItemStack s = null; if (i < what.Length && what[i] is { } code) s = code.StartsWith("ropewerks:coil-") ? ((ItemCoil)Yard.Sapi.World.GetItem(new AssetLocation(code.Split(' ')[0]))).Roll(double.Parse(code.Split(' ')[1])) : new ItemStack(Yard.Sapi.World.GetBlock(new AssetLocation(code)) ?? throw new Exception("nothing called " + code));
+                ItemStack s = null; if (i < what.Length && what[i] is { } code) s = code.StartsWith("ropewerks:coil-") ? ((ItemCoil)Yard.Sapi.World.GetItem(new AssetLocation(code.Split(' ')[0]))).Roll(double.Parse(code.Split(' ')[1])) : Yard.Sapi.World.GetItem(new AssetLocation(code.Split(' ')[0])) is { } it ? new ItemStack(it, code.Contains(' ') ? int.Parse(code.Split(' ')[1]) : 1) : new ItemStack(Yard.Sapi.World.GetBlock(new AssetLocation(code)) ?? throw new Exception("nothing called " + code));
                 bar[i].Itemstack = s; bar[i].MarkDirty();
             }
         }

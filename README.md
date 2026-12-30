@@ -20,6 +20,7 @@ In most games a rope is a picture of a rope. You click it, and you are at the to
 - **Rope ladders** that you roll up and take with you.
 - **Tie cargo down.** Knot a rope to one rail of a ship or a sled and to the other, and it goes up and over whatever stands between them.
 - **Throw a line.** Aim, let go, and the coil flies as far as it can.
+- **Cableways.** Ore down the mountain, coal up it, bucket after bucket, over as many pylons as your valley needs.
 - **Lift things.** Slings of two, four, as many ropes as you like, and the load is shared among them the way it really is.
 - **A rigging manual in the game** that a crane crew would recognise. The sums in it are the sums of the trade. Learn it here, and it is true outside.
 
@@ -85,7 +86,7 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 | File | What it is |
 |---|---|
 | [Atlas Core 0.3.0-rc.11](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.11) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.10](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.10) | This mod |
+| [RopeWerks 0.1.0-rc.11](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.11) | This mod |
 | [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
@@ -112,7 +113,9 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | **Tie cargo down** | Both knots on the same ship or sled: the rope goes up over what stands between them |
 | **Take hold, climb** | Right-click a rope or its knot. `W` up, `S` down, `Shift` slides, `A` and `D` swing, `Space` lets go. At the top keep `W` pressed to step off |
 | **Haul in** | Hold right-click on a knot. With `Shift` it lets rope out. By hand you pull about 70 kg |
+| **Open one knot** | `Shift` and a short right-click on it, with an empty hand. That end is in your hand, the other knot holds. On an iron ring with a load, and on an anchor, that click casts off instead |
 | **Throw** | Tie one end, aim into the air, hold right-click, let go |
+| **Grapnel** | A coil in one hand, a **grapnel** in the other: hold right-click, let go, and it flies over the wall with 24 blocks of rope behind it. Hold again to haul it back until it bites behind an edge, a rail or a branch. It bears a ton on stone. `Ctrl` and right-click shakes it loose |
 | **Pick up an end** | Right-click it with an empty hand |
 | **Coil up** | `Ctrl` and right-click a knot or a loose end |
 | **Cut** | Hold right-click on a rope with a knife. A chain wants a chisel, and a hammer in the other hand. Mind which side of the cut you stand on |
@@ -134,6 +137,21 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | `Ctrl` and right-click | Take the coil off |
 
 The lever on the winch shows what it is doing: back is reeling in, upright is locked, forward is releasing. Locked, it holds six tons. When a load has come to its stop, the winch locks by itself before the mill tears anything.
+
+### The cableway
+
+Two wheels, an endless rope, and buckets that go round all day. Ore comes down the mountain while you do something else.
+
+| | |
+|---|---|
+| **Lay it** | Coil in hand: right-click the first **cable wheel**, every **saddle** on the way, then the second wheel. It takes twice the way in rope, and before the last click it tells you how much and how deep it will hang |
+| **Turn it** | A shaft from above or below either wheel. One turn is five blocks of rope. When more weight goes down than comes up, it needs no mill at all and drives the shaft instead |
+| **Buckets** | Right-click the rope with one to hang it there. With goods in your hand a click puts them in, with an empty hand it takes them out, `Shift` takes the bucket off |
+| **Fill and empty** | A **chute** fills every bucket that goes past from the box behind it. A **tipping post** empties each into the box below the rope |
+| **The lever** | Right-click a wheel: run or hold. `Shift`: run the other way. `Ctrl`: take the whole line down, rope, buckets and all |
+| **The screw** | On top of a wheel, five notches. Tighter hangs less deep and slips less, and has less left before it breaks |
+
+It stops when a bucket would hit something, and the wheel says where. Nobody has to stay near it. A line over free land is open to everybody, so claim the land under the parts you want for yourself.
 
 ### What it bears
 
@@ -169,7 +187,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.10/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.11/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
 
 ## Licence
 

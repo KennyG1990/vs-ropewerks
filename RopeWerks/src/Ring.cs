@@ -356,7 +356,8 @@ namespace RopeWerks
                     var np = p.AddCopy(face);
                     if (visited.Contains((np.X, np.Y, np.Z))) continue;
                     var nb = BlockAt(np);
-                    if (IsFree(nb) || IsEarthOrFoliage(nb) || IsShipStructure(nb)) continue;
+                    // An anchor beside the cargo is a thing of its own, and stays aboard. It goes along only when the ring is on an anchor.
+                    if (IsFree(nb) || IsEarthOrFoliage(nb) || IsShipStructure(nb) || nb is BlockAnchor && host is not BlockAnchor) continue;
 
                     bool include;
                     if (IsLoadHardware(nb))
@@ -431,6 +432,9 @@ namespace RopeWerks
             return false;
         }
 
+        /// <summary>Whether somebody is in a group that this player is in now, on the server or away.</summary>
+        public static bool SameGroup(ICoreAPI api, IServerPlayer by, string uid) => (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(uid)?.PlayerGroupMemberships is { } theirs && by?.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid));
+
         /// <summary>
         /// Aboard no land claim says whose a load is. The rings on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.
         /// An anchor says whose the anchor is, and nothing about the cargo it stands beside.
@@ -443,8 +447,7 @@ namespace RopeWerks
                 if (atlas.LivePos(ship.Id, c.X, c.Y, c.Z) is not { } at) continue;
                 string owner = api.World.BlockAccessor.GetBlockEntity(at) switch { RingEntity r => r.OwnerUid, AnchorEntity a when !cargo => a.OwnerUid, _ => null };
                 if (string.IsNullOrEmpty(owner)) continue; if (owner == by.PlayerUID) return true; owned = true;
-                var theirs = (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships;
-                if (theirs != null && by.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid))) return true;
+                if (SameGroup(api, by, owner)) return true;
             }
             return !owned;
         }
@@ -611,6 +614,7 @@ namespace RopeWerks
             if (load == null || load.Count == 0) return null;
             var tags = new Dictionary<string, string> { ["atlasLoose"] = "1", ["atlasSimple"] = "1" };
             var owners = CollectClaimOwners(api.World, atlas, load, null, actorUid);
+            // Other mods read this tag: everybody with a ring or a claim on the load when it came free, in no order.
             if (owners.Count > 0) tags["atlasClaimOwners"] = string.Join(",", owners);
             var at = load[0].ToVec3d().Add(0.5, 0.5, 0.5);
             var body = atlas.Assemble(isAnchor ? "anchor" : "weight", load, tags);
@@ -765,6 +769,7 @@ namespace RopeWerks
     public sealed class RingEntity : BlockEntity
     {
         IAtlasPhysicsApi atlas; readonly AtRest rest = new();
+        /// <summary>Who bolted it on. Null on cargo aboard that is somebody else's. Wreck &amp; Salvage reads this and the tag atlasClaimOwners: name, meaning and moment (set before the game says DidPlaceBlock) stay as they are.</summary>
         public string OwnerUid;
 
         public override void Initialize(ICoreAPI api)

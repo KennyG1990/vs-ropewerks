@@ -28,6 +28,13 @@ namespace RopeRobot
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Server;
         public override double ExecuteOrder() => 2;
 
+        /// <summary>What Kin and Craft leaves behind for a mod that somebody has switched off: a name for the code, and a word for the recipes.</summary>
+        public override void StartPre(ICoreAPI api)
+        {
+            if (Environment.GetEnvironmentVariable("ROPE_TEST") != "1" || api.Side != EnumAppSide.Server) return; bool off = Environment.GetEnvironmentVariable("ROPE_RESTS") == "1";
+            if (off) api.ObjectCache["villagers.off"] = new[] { "ropewerks" }; api.World.Config.SetString("villagersOff-ropewerks", off ? "true" : "false");
+        }
+
         public override void StartServerSide(ICoreServerAPI api)
         {
             if (Environment.GetEnvironmentVariable("ROPE_TEST") != "1") return;
@@ -56,9 +63,9 @@ namespace RopeRobot
             foreach (var name in parts)
             {
                 int x = spawn - 80 + 40 * (at % 5), z = spawn - 40 + 40 * (at / 5); at++; o = new BlockPos(x, ba.GetTerrainMapheightAt(new BlockPos(x, 1, z, 0)) + 1, z, 0); clock = 0; var began = System.Diagnostics.Stopwatch.StartNew();
-                var part = name switch { "tie" => Tying(), "cut" => Cutting(), "haul" => Hauling(), "lash" => Lashings(), "snug" => Snugs(), "winch" => Winching(), "shaft" => Shafts(), "ring" => Rings(), "hook" => Hooks(), "bridge" => Bridges(), "cost" => Costs(), "before" => Before(), "after" => After(), "upgraded" => Upgraded(), _ => throw new Exception("no part " + name) };
+                var part = name switch { "tie" => Tying(), "knot" => Knots(), "cut" => Cutting(), "haul" => Hauling(), "lash" => Lashings(), "snug" => Snugs(), "winch" => Winching(), "shaft" => Shafts(), "ring" => Rings(), "hook" => Hooks(), "bridge" => Bridges(), "cost" => Costs(), "cable" => Cables(), "ropeway" => Ropeways(), "boxes" => Boxes(), "grapnel" => Grapnel(), "before" => Before(), "after" => After(), "resting" => Resting(), "upgraded" => Upgraded(), _ => throw new Exception("no part " + name) };
                 Log($"--- {name}"); foreach (var w in Safe(part, name)) yield return w;
-                if (name != "before") { Clear(); Tidy(); }
+                if (name is not ("before" or "resting")) { Clear(); Tidy(); }
                 Log($"    {clock:0} s of physics in {began.Elapsed.TotalSeconds:0.0} s");
             }
         }

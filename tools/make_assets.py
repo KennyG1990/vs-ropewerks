@@ -57,6 +57,25 @@ for n, e in (("winch", frame), ("winch-drum", drum), ("winch-crank", crank), ("w
 def barrel(name, x0, x1, r, tex): return [box(f"{name}{k}", [x0, 8 - r, 8 - r * .4142], [x1, 8 + r, 8 + r * .4142], tex, ([8, 8, 8], "X", 45 * k)) for k in range(4)]
 beam = barrel("beam", 0, 16, 8, "wood") + barrel("band1", 1.4, 3.2, 8.12, "iron") + barrel("band2", 12.8, 14.6, 8.12, "iron") + [box(f"strap{i}", [x, 16, -7], [x + 1.4, 16.3, 8], "iron") for i, x in enumerate((1.6, 13))]
 (A / "shapes/block/hinge.json").write_text(json.dumps({"textureWidth": 16, "textureHeight": 16, "textures": {k: paint[k] for k in ("wood", "iron")}, "elements": beam}, separators=(",", ":")), "utf-8")
+# The cableway. A wheel that lies flat: the disc turns with the rope and is drawn by itself, the block shows its hub. The rope runs 12.8 sixteenths from the middle.
+def flat(name, r, y0, y1, tex, n=8): w = r * math.tan(math.pi / (2 * n)); return [box(f"{name}{k}", [8 - r, round(y0 - .02 * k, 2), 8 - w], [8 + r, round(y1 + .02 * k, 2), 8 + w], tex, ([8, 8, 8], "Y", 180 / n * k)) for k in range(n)]          # each a hair higher, or they flicker
+
+disc = flat("groove", 12.4, 7.2, 8.8, "wood") + flat("rimlow", 13.6, 6.5, 7.2, "plank") + flat("rimhigh", 13.6, 8.8, 9.5, "plank") + [box("strap1", [-5, 9.5, 7.2], [21, 9.9, 8.8], "iron"), box("strap2", [7.2, 9.5, -5], [8.8, 9.9, 21], "iron")]
+hub = [box("hub", [6, 4.6, 6], [10, 11.4, 10], "iron"), box("hub2", [6, 4.6, 6], [10, 11.4, 10], "iron", ([8, 8, 8], "Y", 45)), box("screwbar", [5, 14.2, 7.4], [11, 15.2, 8.6], "wood"), box("spindle", [7.4, 11.4, 7.4], [8.6, 16, 8.6], "iron")]
+stub = [box("stub", [6.6, 0, 6.6], [9.4, 16, 9.4], "wood"), box("stub2", [6.6, 0, 6.6], [9.4, 16, 9.4], "wood", ([8, 8, 8], "Y", 45))]
+# The saddle's beam lies across the rope, and the rope lies in the two rollers.
+def roller(name, x): return [box(f"{name}{k}", [x - 1.4, 10.1 - 1.6, 8 - .67], [x + 1.4, 10.1 + 1.6, 8 + .67], "wood", ([x, 10.1, 8], "X", 45 * k)) for k in range(4)] + [box(name + "cheek1", [x - 2.2, 7, 6.2], [x - 1.5, 13.4, 9.8], "iron"), box(name + "cheek2", [x + 1.5, 7, 6.2], [x + 2.2, 13.4, 9.8], "iron")]
+saddle = [box("foot", [5, 0, 5], [11, 1.6, 11], "plank"), box("post", [6.4, 1.6, 6.4], [9.6, 5.4, 9.6], "wood"), box("beam", [-7.4, 5.2, 6.4], [23.4, 7.4, 9.6], "plank"), box("brace1", [1.2, 2.2, 7], [7, 3.6, 9], "wood", ([7, 2.2, 8], "Z", -28)), box("brace2", [9, 2.2, 7], [14.8, 3.6, 9], "wood", ([9, 2.2, 8], "Z", 28))] + roller("left", 8 - 12.8) + roller("right", 8 + 12.8)
+# The chute hangs on a box behind it, to the north, and lets go over the rope. The post holds an arm out that tips what comes past.
+chute = [box("back", [3, 9, 0], [13, 13, 1.4], "plank"), box("floor", [3.4, 7.6, 0], [12.6, 8.6, 17], "plank", ([8, 8, 0], "X", 14)), box("wall1", [3, 8, 0], [4, 12, 17], "wood", ([8, 8, 0], "X", 14)), box("wall2", [12, 8, 0], [13, 12, 17], "wood", ([8, 8, 0], "X", 14)), box("lip", [3.4, 3.2, 15.6], [12.6, 4, 17], "iron")]
+tip = [box("post", [6.4, 0, 6.4], [9.6, 16, 9.6], "wood"), box("foot", [5, 0, 5], [11, 1.2, 11], "plank"), box("arm", [7, 12.4, -6], [9, 14, 8], "iron"), box("hook", [7, 12.4, -7.4], [9, 17, -6], "iron"), box("stay", [7.4, 8, 1], [8.6, 9.2, 8], "wood", ([8, 8, 8], "X", 35))]
+# A bucket hangs 22.4 sixteenths below the rope, from a clamp with a wheel on either side of it.
+tub = [box("floor", [3.4, 0, 3], [12.6, .8, 13], "plank"), box("side1", [2.6, 0, 2.6], [3.4, 8.6, 13.4], "plank"), box("side2", [12.6, 0, 2.6], [13.4, 8.6, 13.4], "plank"), box("end1", [3.4, 0, 2.6], [12.6, 8.6, 3.4], "plank"), box("end2", [3.4, 0, 12.6], [12.6, 8.6, 13.4], "plank"), box("hoop1", [2.4, 2, 2.4], [13.6, 2.8, 13.6], "iron"), box("hoop2", [2.4, 6.6, 2.4], [13.6, 7.4, 13.6], "iron")]
+hanger = [box("bail1", [2, 6.6, 7.4], [2.6, 16, 8.6], "iron"), box("bail2", [13.4, 6.6, 7.4], [14, 16, 8.6], "iron"), box("bar", [2, 15.4, 7.2], [14, 16.4, 8.8], "iron"), box("neck", [7.4, 16.4, 7.4], [8.6, 21.4, 8.6], "iron"), box("clamp", [7, 21.2, 6], [9, 23.6, 10], "iron")]
+heap = [box("goods", [3.4, 6, 3.4], [12.6, 8.4, 12.6], "goods"), box("goods2", [5, 8.2, 5], [11, 9.8, 11], "goods", ([8, 8, 8], "Y", 20))]
+def shape(path, e): (A / f"shapes/{path}.json").write_text(json.dumps({"textureWidth": 16, "textureHeight": 16, "textures": {**paint, **({"goods": "game:block/soil/muddygravel"} if "bucket" in path else {})}, "elements": e}, separators=(",", ":")), "utf-8")
+for n, e in (("cablewheel", hub), ("cablewheel-disc", disc), ("cablewheel-whole", hub + disc), ("cablewheel-stub", stub), ("cablesaddle", saddle), ("cablepost-fill", chute), ("cablepost-tip", tip)): shape("block/" + n, e)
+shape("item/cablebucket", tub + hanger); shape("item/cablebucket-load", heap)
 def item(code, **k): return dict(type="item", code=code, **k)
 def tool(what, wear): return dict(type="item", tags=["tool-" + what], isTool=True, toolDurabilityCost=wear)
 def rec(pat, o, n=1, name=None, **ing): rows = pat.split(","); return dict(**(dict(name=name) if name else {}), ingredientPattern=pat, width=len(rows[0]), height=len(rows), ingredients=ing, output=item(o, quantity=n))
@@ -77,7 +96,12 @@ for m in (*FIBRE, *METAL): coils += longer(f"coil-{m}", "knife" if m in FIBRE el
 ladders = [r for m in FIBRE for r in [rec("SAS,SSS,SAS", f"ladder-{m}", S=item("game:stick"), A=item(f"coil-{m}")), *longer(f"ladder-{m}", "knife")]]
 winch = [rec("PNP,PAP,SHS", "winch-north", P=item("game:plank-*", quantity=2), N=item("game:metalnailsandstrips-*", quantity=2), A=dict(type="block", code="game:woodenaxle-ud"), S=item("game:stick", quantity=2), H=tool("hammer", 4))]; winch[0]["output"]["type"] = "block"
 hinge = [rec("NHN,LLL", "hinge-north", 2, L=dict(type="block", code="game:log-placed-*-ud"), N=item("game:metalnailsandstrips-*", quantity=2), H=tool("hammer", 4))]; hinge[0]["output"]["type"] = "block"
-for n, l in (("coils", coils), ("ladders", ladders), ("winch", winch), ("hinge", hinge)): (A / f"recipes/grid/{n}.json").write_text(json.dumps(l, indent=1), "utf-8")
-rest = [dict(op="add", path=f"/{i}/enabled", value=False, file=f"ropewerks:recipes/grid/{n}.json", condition=dict(when="villagersOff-ropewerks", isValue="true")) for n, l in (("coils", coils), ("ladders", ladders), ("winch", winch), ("hinge", hinge)) for i in range(len(l))]
+plank, nails, hammer = item("game:plank-*"), item("game:metalnailsandstrips-*"), tool("hammer", 4)
+cable = [rec("PPP,NAN,PHP", "cablewheel", P=item("game:plank-*", quantity=2), N=nails, A=dict(type="block", code="game:woodenaxle-ud"), H=hammer), rec("PPP,NHN,_L_", "cablesaddle", P=plank, N=nails, L=dict(type="block", code="game:log-placed-*-ud"), H=hammer),
+    rec("P_P,PNP,_H_", "cablepost-fill-north", P=plank, N=nails, H=hammer), rec("RN,SH,S_", "cablepost-tip-north", R=item("game:rod-iron"), N=nails, S=item("game:stick"), H=hammer), rec("NHN,P_P,PPP", "cablebucket", P=plank, N=nails, H=hammer)]
+for c in cable[:4]: c["output"]["type"] = "block"
+for n, l in (("coils", coils), ("ladders", ladders), ("winch", winch), ("hinge", hinge), ("cableway", cable)): (A / f"recipes/grid/{n}.json").write_text(json.dumps(l, indent=1), "utf-8")
+# With the mod switched off no recipe of it is left, also none that was written by hand.
+rest = [dict(op="add", path=f"/{i}/enabled", value=False, file=f"ropewerks:recipes/grid/{f.name}", condition=dict(when="villagersOff-ropewerks", isValue="true")) for f in sorted((A / "recipes/grid").glob("*.json")) for i in range(len(json.loads(f.read_text("utf-8"))))]
 (A / "patches").mkdir(exist_ok=True); (A / "patches/rest.json").write_text(json.dumps(rest, indent=1), "utf-8")
 print("textures, shape and", len(coils) + len(ladders), "recipes,", len(rest), "rest patches")

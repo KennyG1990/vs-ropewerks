@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using AtlasCore.Api;
@@ -98,7 +99,7 @@ namespace RopeWerks
         public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
         /// <summary>This press has done its work already: a coil went on or came off.</summary>
         public bool Done;
-        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil, heavySince; double heavyAt; bool paying; WinchView view; double lastOut = -1; long creaked;
+        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil, heavySince; double heavyAt, lay, heaves; bool paying, came; WinchView view; double lastOut = -1; long creaked;
 
         /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
         public IRope Rope
@@ -107,10 +108,16 @@ namespace RopeWerks
             {
                 if (atlas == null) return null;
                 if (id != default && atlas.GetRope(id) is { } r && Mine(r)) return r;
-                id = default; foreach (var o in atlas.Ropes) if (Mine(o)) { id = o.Id; return o; }
-                return null;
+                return Among(atlas.Ropes);
             }
         }
+        bool empty; RopeSystem system;
+        IRope Among(IEnumerable<IRope> ropes) { id = default; empty = false; foreach (var o in ropes) if (Mine(o)) { id = o.Id; return o; } empty = true; return null; }
+        /// <summary>
+        /// The same for the look ten times a second. Every fresh list of all ropes is a copy, and a winch that is known to be empty can do with the one that all share. That is a twentieth of a second old at most.
+        /// After loading, and right after its rope was cut, it wants the fresh one: the piece on the drum is another rope by then, and without a rope it would forget its order.
+        /// </summary>
+        IRope Look() => id == default && empty ? Among((system ??= Api.ModLoader.GetModSystem<RopeSystem>()).Now) : Rope;
 
         /// <summary>The winch that a rope runs on, ashore or aboard. Null when it runs on none.</summary>
         public static WinchEntity Of(ICoreAPI api, IAtlasPhysicsApi atlas, IRope r)
@@ -166,7 +173,7 @@ namespace RopeWerks
             int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
             var stack = coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)); atlas.RemoveRope(r.Id); id = default;
             if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
-            HookOps.GiveHooks(Api.World, atlas, by, hooks);
+            HookOps.GiveHooks(Api.World, atlas, by, hooks); Api.ModLoader.GetModSystem<RopeSystem>().GiveGrapnel(r, by, atlas.PosInWorld(by.Entity).XYZ);
             AutoOrder = 0; AutoStuck = ""; Braked = true; MarkDirty();
         }
 
@@ -176,7 +183,7 @@ namespace RopeWerks
             AutoOrder = 0; AutoStuck = "";
             if (!Braked || Winding || free || Power is not { Joined: true }) { Brake(!Braked || Winding); return; }
             if (Rope is not { } r) return;
-            Winding = true; Braked = false; primed = true; (still, stands, carried) = (0, r.Length, r.Tension); MarkDirty(); Sound("effect/woodswitch"); Turn(0);
+            Winding = true; Braked = false; primed = true; Begin(r); MarkDirty(); Sound("effect/woodswitch"); Turn(0);
         }
 
         public void Set(int notch)
@@ -197,13 +204,13 @@ namespace RopeWerks
         {
             if (Rope is not { } r) return;
             dir = Math.Clamp(dir, -1, 1);
-            AutoOrder = dir; AutoStuck = ""; autoStill = autoNoWind = 0; atLevel = false; primed = true; autoStands = stands = r.Length; autoCarried = carried = r.Tension;
+            AutoOrder = dir; AutoStuck = ""; autoStill = autoNoWind = 0; atLevel = false; primed = true; (autoStands, autoCarried) = (r.Length, r.Tension); Begin(r);
             if (dir == 0) { Winding = false; Braked = true; Sound("effect/latch"); }
             else if (dir < 0) { Winding = false; Braked = false; Sound("effect/woodswitch"); }
             else
             {
                 Braked = false;
-                if (Power is { Joined: true }) { Winding = true; still = 0; }
+                if (Power is { Joined: true }) Winding = true;
                 else Winding = false;
                 Sound("effect/woodswitch");
             }
@@ -251,16 +258,22 @@ namespace RopeWerks
             return atlas.GetAllJoints().FirstOrDefault(j => j.BodyAId == bid && j.Type == JointType.Axle);
         }
 
+        /// <summary>How long a mill may heave at something that has not moved yet, in seconds. It starts from rest, and the pull is there long before the first hand's breadth has come in.</summary>
+        const double Patience = 20;
+        static double Apart(IRope r) => r.PointAt(0).DistanceTo(r.PointAt(r.Length));
+        /// <summary>The shaft begins to wind. How far away what hangs on the rope is now shows later whether it has come.</summary>
+        void Begin(IRope r) => (still, stands, carried, heaves, lay, came) = (0, r.Length, r.Tension, 0, Apart(r), false);
+
         void Turn(float dt)
         {
-            if (Rope is not { } r)
+            if (Look() is not { } r)
             {
                 if (Power != null) Power.Pull = 0;
                 if (Winding || AutoOrder != 0 || !string.IsNullOrEmpty(AutoStuck)) { Winding = false; Braked = true; AutoOrder = 0; AutoStuck = ""; MarkDirty(); }
                 return;
             }
-            if (!primed) { primed = true; stands = autoStands = r.Length; carried = autoCarried = r.Tension; still = autoStill = 0; }
-            if (AutoOrder > 0 && Power is { Joined: true } && !Winding) { Winding = true; Braked = false; (still, stands, carried) = (0, r.Length, r.Tension); MarkDirty(); }
+            if (!primed) { primed = true; (autoStands, autoCarried, autoStill) = (r.Length, r.Tension, 0); Begin(r); }
+            if (AutoOrder > 0 && Power is { Joined: true } && !Winding) { Winding = true; Braked = false; Begin(r); MarkDirty(); }
 
             if (Winding)
             {
@@ -274,13 +287,14 @@ namespace RopeWerks
                 }
                 if (AutoOrder > 0)
                 {
-                    if (p.Turns < .1) { if ((autoNoWind += dt) > 4) AutoStuck = "no wind"; }
+                    if (p.Turns < .1 && (came || !p.Driven)) { if ((autoNoWind += dt) > 4) AutoStuck = "no wind"; }
                     else { autoNoWind = 0; AutoStuck = ""; }
                 }
                 // Something came to its stop: it was coming, now it stands, and the pull has shot up. The lever goes back by itself before the mill tears something, and the shaft is free for whatever else it drives.
-                // When only the wind drops, the pull does not rise, and it stays in gear.
-                if (Math.Abs(r.Length - stands) > .02) { stands = r.Length; still = 0; carried += (r.Tension - carried) * Math.Min(1, dt * 2); }
-                else if ((still += dt) > 1 && r.Tension > carried * 1.5 + 1000)
+                // When only the wind drops, the pull does not rise, and it stays in gear. What has not moved at all yet gets more time: slack that came in says nothing about the load.
+                if (!came && Math.Abs(Apart(r) - lay) > .1) came = true;
+                if (Math.Abs(r.Length - stands) > .02) { stands = r.Length; still = heaves = 0; carried += (r.Tension - carried) * Math.Min(1, dt * 2); }
+                else if ((still += dt) > 1 && (came ? r.Tension > carried * 1.5 + 1000 : (heaves += p.Driven && r.Tension > 500 ? dt : 0) > Patience))
                 {
                     if (AutoOrder > 0)
                     {
@@ -375,7 +389,7 @@ namespace RopeWerks
                     var at = r.PointAt(r.Length);
                     int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
                     Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)), at.AddCopy(0, .3, 0));
-                    HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0));
+                    HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0)); Api.ModLoader.GetModSystem<RopeSystem>().GiveGrapnel(r, null, at.AddCopy(0, .3, 0));
                     atlas.RemoveRope(r.Id);
                 }
                 else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); Api.ModLoader.GetModSystem<RopeSystem>().Falls(r); }

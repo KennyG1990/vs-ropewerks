@@ -3,6 +3,66 @@
   "op": "add",
   "path": "/0/enabled",
   "value": false,
+  "file": "ropewerks:recipes/grid/anchor.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/cableway.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/1/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/cableway.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/2/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/cableway.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/3/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/cableway.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/4/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/cableway.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
   "file": "ropewerks:recipes/grid/coils.json",
   "condition": {
    "when": "villagersOff-ropewerks",
@@ -383,6 +443,26 @@
   "op": "add",
   "path": "/0/enabled",
   "value": false,
+  "file": "ropewerks:recipes/grid/hinge.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/hook.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
   "file": "ropewerks:recipes/grid/ladders.json",
   "condition": {
    "when": "villagersOff-ropewerks",
@@ -473,17 +553,7 @@
   "op": "add",
   "path": "/0/enabled",
   "value": false,
-  "file": "ropewerks:recipes/grid/winch.json",
-  "condition": {
-   "when": "villagersOff-ropewerks",
-   "isValue": "true"
-  }
- },
- {
-  "op": "add",
-  "path": "/0/enabled",
-  "value": false,
-  "file": "ropewerks:recipes/grid/hinge.json",
+  "file": "ropewerks:recipes/grid/pulley.json",
   "condition": {
    "when": "villagersOff-ropewerks",
    "isValue": "true"
@@ -494,56 +564,6 @@
   "path": "/0/enabled",
   "value": false,
   "file": "ropewerks:recipes/grid/ring.json",
-  "condition": {
-   "when": "villagersOff-ropewerks",
-   "isValue": "true"
-  }
- },
- {
-  "op": "add",
-  "path": "/0/enabled",
-  "value": false,
-  "file": "ropewerks:recipes/grid/anchor.json",
-  "condition": {
-   "when": "villagersOff-ropewerks",
-   "isValue": "true"
-  }
- },
- {
-  "op": "add",
-  "path": "/0/enabled",
-  "value": false,
-  "file": "ropewerks:recipes/grid/hook.json",
-  "condition": {
-   "when": "villagersOff-ropewerks",
-   "isValue": "true"
-  }
- },
- {
-  "op": "add",
-  "path": "/0/enabled",
-  "value": false,
-  "file": "ropewerks:recipes/grid/trolley.json",
-  "condition": {
-   "when": "villagersOff-ropewerks",
-   "isValue": "true"
-  }
- },
- {
-  "op": "add",
-  "path": "/1/enabled",
-  "value": false,
-  "file": "ropewerks:recipes/grid/trolley.json",
-  "condition": {
-   "when": "villagersOff-ropewerks",
-   "isValue": "true"
-  }
- },
- {
-  "op": "add",
-  "path": "/0/enabled",
-  "value": false,
-  "file": "ropewerks:recipes/grid/pulley.json",
   "condition": {
    "when": "villagersOff-ropewerks",
    "isValue": "true"
@@ -574,6 +594,46 @@
   "path": "/2/enabled",
   "value": false,
   "file": "ropewerks:recipes/grid/splice.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/trolley.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/1/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/trolley.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/winch.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/grapnel.json",
   "condition": {
    "when": "villagersOff-ropewerks",
    "isValue": "true"

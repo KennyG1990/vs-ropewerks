@@ -1,0 +1,19 @@
+{
+	code: "cablesaddle",
+	class: "RopeWerks.CableSaddle",
+	entityClass: "RopeWerks.CableSaddle",
+	creativeinventory: { "general": ["*"], "mechanics": ["*"], "ropewerks": ["*"] },
+	blockmaterial: "Wood",
+	resistance: 3,
+	replaceable: 160,
+	maxstacksize: 8,
+	lightAbsorption: 0,
+	sidesolid: { all: false }, sideopaque: { all: false }, sideao: { all: false },
+	shape: { base: "ropewerks:block/cablesaddle" },
+	textures: { "wood": { base: "game:block/wood/debarked/oak" }, "plank": { base: "game:block/wood/planks/oak1" }, "iron": { base: "game:block/metal/sheet/iron1" } },
+	collisionSelectionBoxes: [ { x1: 0.3, y1: 0, z1: 0.3, x2: 0.7, y2: 0.62, z2: 0.7 } ],
+	attributes: { atlasMass: 60, atlasLeaky: true, atlasHook: false },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 0.95 },
+	sounds: { place: "game:block/planks", walk: "game:walk/wood", break: "game:block/planks", hit: "game:block/planks" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}
