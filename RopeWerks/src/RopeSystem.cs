@@ -410,12 +410,12 @@ namespace RopeWerks
         ISpan BridgeOf(IRope r) => Atlas.Spans.FirstOrDefault(s => s.LeftRopeId == r.Id || s.RightRopeId == r.Id);
 
         /// <summary>
-        /// A harness belongs to whoever put it on, and to their group. The animal says so in its watched attributes, without a reference to the mod that harnesses it:
-        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. When there is no owner, everybody may.
+        /// A harness belongs to whoever put it on, and to their group, and the owner of the animal itself always may. The animal says so in its watched attributes, without a reference to the mod that harnesses it:
+        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. When nobody's name is on the harness, everybody may. The animal's own owner is what the game writes: ownedby, uid.
         /// </summary>
         static bool MayHitch(IServerPlayer by, Entity animal)
         {
-            string owner = animal.WatchedAttributes.GetString("atlasHarnessOwner"); if (string.IsNullOrEmpty(owner) || owner == by.PlayerUID || by.WorldData?.CurrentGameMode == EnumGameMode.Creative) return true;
+            string owner = animal.WatchedAttributes.GetString("atlasHarnessOwner"); if (string.IsNullOrEmpty(owner) || owner == by.PlayerUID || by.WorldData?.CurrentGameMode == EnumGameMode.Creative || animal.WatchedAttributes.GetTreeAttribute("ownedby")?.GetString("uid") == by.PlayerUID) return true;
             var groups = (animal.WatchedAttributes.GetString("atlasHarnessGroups") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
         }
 
