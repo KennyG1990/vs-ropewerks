@@ -138,6 +138,7 @@
 	"hint-knot-ring": "[Right click] take hold   [Hold it] haul in   [Alt + click] wrap turn   [Ctrl + click] coil up",
 	"hint-knot-winch": "[Right click] take hold   [Alt + click] wrap turn   [Ctrl + click] untie",
 	"hint-loose": "[Right click] pick up this end   [Ctrl + right click] coil it up",
+	"hint-loose-full": "Empty your hand to pick up this end   [Ctrl + right click] coil it up",
 	"hint-ladder-end": "[Right click] take hold   [Ctrl + right click] roll it up",
 	"hint-climbing": "[W] up   [S] down   [Shift] slide down   [A] [D] swing   [Space] let go",
 	"hint-zipline": "[Right click] clip trolley & zip",

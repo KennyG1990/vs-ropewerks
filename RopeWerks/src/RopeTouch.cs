@@ -252,38 +252,53 @@ namespace RopeWerks
             }
             // With a blade in the hand a click does what it always does. Held longer, it cuts.
             if (!ctrl && atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) { (cutting, cutAt, cutFor) = (Aimed.Id, Along, 0); return; }
-            Act(ctrl);
+            if (!Act(ctrl, true)) e.Handled = false;
         }
 
-        void Act(bool ctrl)
+        bool HandEmpty => capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty != false;
+
+        /// <summary>Whether something behind the rope has a use for this click: an animal, any block for what is in the hand, and for an empty hand a block that one can right-click, a chest or a door.</summary>
+        bool Behind()
+        {
+            var by = capi.World.Player; if (by.CurrentEntitySelection != null) return true;
+            if (by.CurrentBlockSelection is not { Position: { } pos } sel) return false; if (!HandEmpty) return true;
+            return capi.World.BlockAccessor.GetBlock(pos)?.GetPlacedBlockInteractionHelp(capi.World, sel, by)?.Any(h => h?.MouseButton == EnumMouseButton.Right) == true;
+        }
+
+        /// <summary>
+        /// What a click on the rope in the crosshair does. False when the rope can do nothing with it: then the click goes on to what is behind, or nobody could build or open a chest where a rope lies.
+        /// It can only go on when the button has just gone down. A rope that can be climbed or hauled keeps it, whatever is in the hand: one climbs with a torch as well.
+        /// </summary>
+        bool Act(bool ctrl, bool goesOn = false)
         {
             if (End != 0 && ctrl)
             {
-                if (atlas.Climbing == null && !IsForeignLadder(capi, Aimed) && !RopeSystem.IsHarpoonRope(Aimed)) Send(RopeAct.CoilUp);
-                return;
+                if (atlas.Climbing != null || IsForeignLadder(capi, Aimed) || RopeSystem.IsHarpoonRope(Aimed)) return false;
+                Send(RopeAct.CoilUp); return true;
             }
             if (atlas.Climbing == null && HeldTrolley is { } trolley && !Aimed.Spec.Straight && Aimed.Spec.Grip != RopeGrip.None)
             {
                 Hang(trolley.TraverseMode);
-                return;
+                return true;
             }
-            if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2)) { Send(RopeAct.UnclipHook); return; }
-            if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { Send(RopeAct.TakeEnd); return; }
-            if (atlas.Climbing != null) return;
-            if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { (pulled, pressed, held, pullIn, opens, tapped) = (Aimed.Id, true, 0, 0, Opens, End); return; }
-            Hang(RopeTraverse.Climb);
+            if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2)) { Send(RopeAct.UnclipHook); return true; }
+            if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { if (goesOn && !HandEmpty && Behind()) return false; Send(RopeAct.TakeEnd); return true; }
+            if (atlas.Climbing != null) return true;
+            if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { (pulled, pressed, held, pullIn, opens, tapped) = (Aimed.Id, true, 0, 0, Opens, End); return true; }
+            return Hang(RopeTraverse.Climb, goesOn);
         }
 
         /// <summary>Whether a short click opens the knot in the crosshair: with Shift and an empty hand. A stay and the rope of a winch have none that opens by itself.</summary>
         bool Opens => capi.World.Player.Entity.Controls is { ShiftKey: true } or { Sneak: true } && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == true && !Aimed.Spec.Straight && !RopeSystem.OnWinch(Aimed);
 
-        void Hang(RopeTraverse mode = RopeTraverse.Climb)
+        bool Hang(RopeTraverse mode = RopeTraverse.Climb, bool goesOn = false)
         {
-            if (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None) return;
-            if (atlas.GrabRope(Aimed.Id, Along, mode)) return;
+            if (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None) return false;
+            if (atlas.GrabRope(Aimed.Id, Along, mode)) return true;
+            if (goesOn && Behind()) return false;
             // Nobody hangs on a piece that lies in the grass. A few steps on, where it comes down, they can.
             bool flat = System.Math.Abs(Aimed.PointAt(System.Math.Min(Aimed.Length, Along + 1)).Y - Aimed.PointAt(System.Math.Max(0, Along - 1)).Y) < .5; string why = flat ? "lies-flat" : "no-room";
-            capi.TriggerIngameError(this, why, Lang.Get("ropewerks:" + why));
+            capi.TriggerIngameError(this, why, Lang.Get("ropewerks:" + why)); return true;
         }
 
         /// <summary>The test robot has no real mouse to grab.</summary>
@@ -360,7 +375,7 @@ namespace RopeWerks
             else if (harpoon)
                 does = Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb");
             else
-                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : RopeSystem.OnWinch(Aimed) ? "hint-knot-winch" : CastsOff(capi.World.Player.Entity) ? "hint-knot-ring" : "hint-knot");
+                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L(HandEmpty ? "hint-loose" : "hint-loose-full") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : RopeSystem.OnWinch(Aimed) ? "hint-knot-winch" : CastsOff(capi.World.Player.Entity) ? "hint-knot-ring" : "hint-knot");
             if (atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
             return name + "\n" + does;
         }
