@@ -87,7 +87,7 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 |---|---|
 | [Atlas Core 0.3.0-rc.12](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.12) | The physics. **Required**, 0.3.0-rc.11 or newer. |
 | [RopeWerks 0.1.0-rc.12](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.12) | This mod |
-| [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
+| [Horizons & Hulls and Harbour 0.1.0-rc.10](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.10) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
 
