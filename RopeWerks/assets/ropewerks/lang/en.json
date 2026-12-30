@@ -90,6 +90,7 @@
 	"winch-too-heavy": "{0} kg pull on it. That is too heavy for one crank.",
 	"winch-use": "This rope runs on a winch. Wind it there.",
 	"winch-slipped": "The drum holds the rope. Set the winch to release first.",
+	"winch-slow": "The drum lets out too slowly. The end slipped from your hand.",
 	"coil-name": "{0}, {1} blocks",
 	"coil-name-spliced": "{0} (eye-spliced), {1} blocks",
 	"coil-name-strands": "{0} of {2} strands, {1} blocks",
