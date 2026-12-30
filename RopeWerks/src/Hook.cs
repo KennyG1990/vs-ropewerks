@@ -67,7 +67,8 @@ namespace RopeWerks
             if (count <= 0) return;
             var stack = MakeHookStack(world, count);
             if (stack == null) return;
-            if (to != null && to.InventoryManager.TryGiveItemstack(stack, true)) return;
+            // The game says yes already when only a part of it went in.
+            to?.InventoryManager.TryGiveItemstack(stack, true); if (stack.StackSize <= 0) return;
             var at = fallbackAt ?? (to?.Entity != null ? (atlas?.PosInWorld(to.Entity)?.XYZ ?? to.Entity.Pos.XYZ).Add(0, 0.5, 0) : null);
             if (at != null) world.SpawnItemEntity(stack, at);
         }

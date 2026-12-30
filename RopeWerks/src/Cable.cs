@@ -49,7 +49,7 @@ namespace RopeWerks
         [ProtoMember(8)] public string Texture;
         /// <summary>How much rope went into it. That much comes back.</summary>
         [ProtoMember(9)] public double Rope;
-        [ProtoMember(10)] public int Notch = 1;
+        [ProtoMember(10, IsRequired = true)] public int Notch = 1;          // a nought would be left out otherwise, and then it is 1 again
         /// <summary>The lever: 0 holds it, 1 and -1 let it run one way or the other.</summary>
         [ProtoMember(11)] public int Gear;
         /// <summary>How far it has gone round, and how fast it goes, in blocks and blocks a second.</summary>
@@ -113,8 +113,18 @@ namespace RopeWerks
         /// <summary>What pulls the rope at some height. The screw is at the last wheel, and what hangs below or above that comes off or on top.</summary>
         double PullAt(double height, double weight) => Math.Max(Pull * .02, Pull + weight * (height - Stands[^1].Y));
 
-        /// <summary>How deep a straight piece hangs in its middle.</summary>
-        public double Sag(Piece p, double weight) => p.Round != null ? 0 : weight * p.Length * p.Length / (8 * PullAt((p.A.Y + p.B.Y) / 2, weight));
+        /// <summary>A rope that is pulled with less than three quarters of what it weighs does not hold itself up any more, whatever its shape. Then it hangs a third of its span deep, and more with every bucket.</summary>
+        const double Slackest = 1.3255, Deepest = .3376;
+
+        /// <summary>
+        /// How deep a straight piece hangs in its middle: as deep as a chain. Lightly loaded that is weight * length² / (8 * pull). Heavily loaded it is more, because the pull in its middle is less than at its ends.
+        /// The share of the pull that is left in the middle solves share * cosh(q / 2 / share) = 1, with q for weight * length / pull. The root comes close to it: half a hundredth in the sag.
+        /// </summary>
+        public double Sag(Piece p, double weight)
+        {
+            if (p.Round != null || p.Length <= 0) return 0; double q = weight * p.Length / PullAt((p.A.Y + p.B.Y) / 2, weight); if (q < 1e-6) return 0; if (q > Slackest) return Deepest * p.Length * q / Slackest;
+            double left = .5524 + .4476 * Math.Sqrt(1 - q * q / (Slackest * Slackest)); return p.Length * left / q * (Math.Cosh(q / 2 / left) - 1);
+        }
 
         /// <summary>What has to pull at the driven wheel so that the loop runs that way, in newtons. Below nothing the line pulls by itself: more goes down than up.</summary>
         public double Needs(int way)

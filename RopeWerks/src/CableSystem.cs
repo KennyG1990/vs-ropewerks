@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using AtlasCore.Api;
 using ProtoBuf;
@@ -18,34 +17,36 @@ namespace RopeWerks
     [ProtoContract]
     public sealed class CableDeed { [ProtoMember(1)] public Guid Line; [ProtoMember(2)] public CableAct What; [ProtoMember(3)] public double At; [ProtoMember(4)] public bool All; }
 
-    /// <summary>All of a cableway for those who can see it, or only how far it has gone round. Without a line it is gone.</summary>
+    /// <summary>All of a cableway for those who are near, or only how far it has gone round, or only one bucket (counted from 1). With nothing in it the line is gone.</summary>
     [ProtoContract]
-    public sealed class CableNews { [ProtoMember(1)] public Guid Id; [ProtoMember(2)] public Cable Line; [ProtoMember(3)] public double Gone; [ProtoMember(4)] public double Speed; [ProtoMember(5)] public bool Moves; }
+    public sealed class CableNews { [ProtoMember(1)] public Guid Id; [ProtoMember(2)] public Cable Line; [ProtoMember(3)] public double Gone; [ProtoMember(4)] public double Speed; [ProtoMember(5)] public bool Moves; [ProtoMember(6)] public int Which; [ProtoMember(7)] public CableBucket Bucket; }
 
     [ProtoContract]
-    public sealed class CableStore { [ProtoMember(1)] public List<Cable> Lines = new(); [ProtoMember(2)] public List<CableWaits> Waits = new(); }
+    public sealed class CableStore { [ProtoMember(1)] public List<Cable> Lines = new(); [ProtoMember(3)] public List<CablePostSaved> Posts = new(); [ProtoMember(4)] public List<CableBox> Boxes = new(); }
 
-    /// <summary>What was done for a post that nobody was near: goods that arrived there, or goods that were taken from the box beside it.</summary>
+    /// <summary>A chute or a tipping post at a line, and the box it works with.</summary>
     [ProtoContract]
-    public sealed class CableWaits { [ProtoMember(1)] public Guid Line; [ProtoMember(2)] public int X; [ProtoMember(3)] public int Y; [ProtoMember(4)] public int Z; [ProtoMember(5)] public bool Tips; [ProtoMember(6)] public byte[] Arrived; [ProtoMember(7)] public byte[] Box; [ProtoMember(8)] public byte[] Taken; }
+    public sealed class CablePostSaved { [ProtoMember(1)] public Guid Line; [ProtoMember(2)] public int X; [ProtoMember(3)] public int Y; [ProtoMember(4)] public int Z; [ProtoMember(5)] public bool Tips; [ProtoMember(6)] public int[] Box; }
 
     /// <summary>
     /// Server side of the cableways. One number a line moves, how far it has gone round. What the buckets do follows from it, also where nobody is near.
     /// </summary>
     public sealed class CableSystem : ModSystem
     {
-        ICoreServerAPI sapi; IServerNetworkChannel net; readonly Dictionary<Guid, Run> lines = new();
+        ICoreServerAPI sapi; IServerNetworkChannel net; readonly Dictionary<Guid, Run> lines = new(); CableBoxes boxes; long tidy;
         /// <summary>How far from the rope a chute or a tipping post may stand, to the side and upwards or downwards.</summary>
         public const double Beside = 1.3, Above = 2.6;
         public const int Slots = 4, Often = 100;
+        /// <summary>So near to a line one gets to hear of it, in blocks.</summary>
+        const double Heard = 320;
 
-        /// <summary>What the server knows of a line besides: its posts, and where a bucket would touch something.</summary>
+        /// <summary>What the server knows of a line besides: its posts, where a bucket would touch something, who gets to hear of it, and which buckets were filled or emptied since they last did.</summary>
         sealed class Run
         {
-            public Cable Line; public readonly List<Post> Posts = new(); public double Told; public int Check; public bool Whole; public List<(double From, double To)> Blocked = new(), Finding = new(); public bool Dirty = true; public long News, Peek;
+            public Cable Line; public readonly List<Post> Posts = new(); public double Told; public int Check; public bool Whole, Search; public List<(double From, double To)> Blocked = new(), Finding = new(); public bool Dirty = true; public long News, Peek; public readonly HashSet<string> Hear = new(); public readonly HashSet<int> Changed = new();
         }
-        /// <summary>A chute that fills or a post that tips, and its place on the loop. While its chunk is away, what is in its box is known from the last look, and what was taken is owed.</summary>
-        sealed class Post { public BlockPos Pos; public bool Tips; public double At; public List<ItemStack> Arrived = new(), Box = new(), Taken = new(); public bool Away; }
+        /// <summary>A chute that fills or a post that tips, its place on the loop, and its box.</summary>
+        sealed class Post { public BlockPos Pos, Box; public bool Tips; public double At; }
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Server;
         public override double ExecuteOrder() => .55;
@@ -55,47 +56,55 @@ namespace RopeWerks
 
         public override void StartServerSide(ICoreServerAPI api)
         {
-            sapi = api; if (RopeSystem.Rests(api)) return; net = api.Network.GetChannel("ropewerks").SetMessageHandler<CableDeed>(Do);
+            sapi = api; boxes = new CableBoxes(api); if (RopeSystem.Rests(api)) return; net = api.Network.GetChannel("ropewerks").SetMessageHandler<CableDeed>(Do);
             api.Event.SaveGameLoaded += Load; api.Event.GameWorldSave += Save; api.Event.RegisterGameTickListener(Tick, Often);
             api.Event.DidPlaceBlock += (_, _, sel, _) => Changed(sel?.Position); api.Event.DidBreakBlock += (_, _, sel) => Changed(sel?.Position);
-            api.Event.PlayerNowPlaying += p => { foreach (var r in lines.Values) net.SendPacket(new CableNews { Id = r.Line.Id, Line = r.Line }, p); };
+            api.Event.ChunkColumnUnloaded += c => boxes.Leaves(c.X, c.Z); api.Event.ChunkColumnLoaded += (c, _) => { foreach (var r in lines.Values) if (Near(r.Line, new Vec3d((c.X << 5) + 16, 0, (c.Y << 5) + 16)) < 28) (r.Search, r.Peek) = (true, 0); };
+            api.Event.PlayerNowPlaying += p => { foreach (var r in lines.Values) r.Hear.Remove(p.PlayerUID); }; api.Event.PlayerDisconnect += p => { foreach (var r in lines.Values) r.Hear.Remove(p.PlayerUID); };
         }
 
         // ------------------------------------------------------------ building it and taking it down
 
-        /// <summary>Puts a rope over these stands. Null when it hangs, otherwise why not.</summary>
-        public string Lay(IServerPlayer by, IReadOnlyList<BlockPos> cells, ItemSlot slot)
+        /// <summary>Puts a rope over these stands, wheels and saddles. Null when it hangs, otherwise why not. Those that nobody is near to are taken at their word, and looked at when somebody comes.</summary>
+        public string Lay(IServerPlayer by, IReadOnlyList<(BlockPos At, bool Wheel)> cells, ItemSlot slot)
         {
-            if (slot?.Itemstack?.Collectible is not ItemCoil coil || coil.Ladder) return "cable-no-coil"; if (cells.Count < 2) return "cable-second-wheel";
-            if (cells.Any(p => LineAt(p) != null)) return "cable-taken"; if (sapi.ObjectCache.TryGetValue("atlasphysics.api", out var raw) && raw is IAtlasPhysicsApi atlas && cells.Any(p => atlas.TryFindAboard(p, out _, out _))) return "cable-aboard"; var stands = cells.Select(p => StandAt(sapi.World.BlockAccessor, p)).ToList(); if (stands.Any(s => s == null)) return "cable-second-wheel";
+            if (slot?.Itemstack?.Collectible is not ItemCoil coil || coil.Ladder) return "cable-no-coil"; if (cells.Count < 2 || !cells[0].Wheel || !cells[^1].Wheel) return "cable-second-wheel";
+            if (cells.Any(p => LineAt(p.At) != null)) return "cable-taken"; if (sapi.ObjectCache.TryGetValue("atlasphysics.api", out var raw) && raw is IAtlasPhysicsApi atlas && cells.Any(p => atlas.TryFindAboard(p.At, out _, out _))) return "cable-aboard"; if (Enumerable.Range(1, cells.Count - 1).Any(i => TooSteep(cells[i - 1].At, cells[i].At))) return "cable-steep"; var stands = cells.Select(p => StandAt(p.At, p.Wheel)).ToList();
             var spec = coil.SpecOf(slot.Itemstack); int strands = ItemCoil.StrandsOf(slot.Itemstack); double takes = Cable.Takes(stands), have = 0;
             bool Same(ItemSlot s) => s?.Itemstack?.Collectible == coil && ItemCoil.StrandsOf(s.Itemstack) == strands && ItemCoil.RopeOf(s.Itemstack) == null;
             var coils = new List<ItemSlot> { slot }; foreach (var name in new[] { GlobalConstants.hotBarInvClassName, GlobalConstants.backpackInvClassName }) if (by.InventoryManager.GetOwnInventory(name) is { } inv) foreach (var s in inv) if (s != slot && Same(s)) coils.Add(s);
             coils.RemoveAll(s => !Same(s)); foreach (var s in coils) have += ItemCoil.LengthOf(s.Itemstack) * s.Itemstack.StackSize; bool free = by.WorldData.CurrentGameMode == EnumGameMode.Creative;
-            if (!free && have < takes) { by.SendIngameError("ropewerks-cable-short", Lang.GetL(by.LanguageCode, "ropewerks:cable-short", takes.ToString("0"), have.ToString("0"))); return ""; }
+            if (!free && have < takes) { by.SendIngameError("ropewerks-cable-short", Lang.GetL(by.LanguageCode, "ropewerks:cable-short", Math.Ceiling(takes).ToString("0"), Math.Floor(have).ToString("0"))); return ""; }
             double left = free ? 0 : takes; foreach (var s in coils)
             {
                 while (left > .001 && s.Itemstack != null)
                 {
-                    double l = ItemCoil.LengthOf(s.Itemstack); s.TakeOut(1); left -= l; if (left < -.05) { var rest = coil.Roll(-left, strands); if (s.Empty) s.Itemstack = rest; else if (!by.InventoryManager.TryGiveItemstack(rest)) sapi.World.SpawnItemEntity(rest, by.Entity.Pos.XYZ); }
+                    double l = ItemCoil.LengthOf(s.Itemstack); s.TakeOut(1); left -= l; if (left < -.05) { var rest = coil.Roll(-left, strands); if (s.Empty) s.Itemstack = rest; else Give(rest, by, by.Entity.Pos.XYZ); }
                     s.MarkDirty();
                 }
             }
             var line = new Cable { Id = Guid.NewGuid(), Kind = coil.Code.ToString(), Strands = strands, KgPerBlock = spec.KgPerBlock, Breaks = spec.Breaks, Thickness = spec.Thickness, Texture = spec.Texture, Rope = free ? 0 : takes }; line.SetStands(stands);
-            var run = lines[line.Id] = new Run { Line = line }; FindPosts(run); Tell(run); sapi.World.PlaySoundAt(new AssetLocation("game:sounds/effect/ropestretch"), stands[0].X, stands[0].Y, stands[0].Z); return null;
+            var run = lines[line.Id] = new Run { Line = line }; FindPosts(run); Listeners(run); Tell(run); sapi.World.PlaySoundAt(new AssetLocation("game:sounds/effect/ropestretch"), stands[0].X, stands[0].Y, stands[0].Z); return null;
         }
 
         /// <summary>The middle of the rope over a wheel or a saddle.</summary>
-        public static Vec3d StandAt(IBlockAccessor ba, BlockPos p) => ba.GetBlock(p) switch { BlockCableWheel => new Vec3d(p.X + .5, p.Y + BlockCableWheel.High, p.Z + .5), BlockCableSaddle => new Vec3d(p.X + .5, p.Y + BlockCableSaddle.High, p.Z + .5), _ => null };
+        public static Vec3d StandAt(BlockPos p, bool wheel) => new(p.X + .5, p.Y + (wheel ? BlockCableWheel.High : BlockCableSaddle.High), p.Z + .5);
+        /// <summary>Whether a wheel or a saddle stands there. Nobody can say when nobody is near.</summary>
+        public static bool? Stands(IBlockAccessor ba, BlockPos p) => ba.GetChunkAtBlockPos(p) == null ? null : ba.GetBlock(p) is BlockCableWheel or BlockCableSaddle;
+        /// <summary>One nearly above the other: both ropes would hang in the same place.</summary>
+        public static bool TooSteep(BlockPos a, BlockPos b) => (a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z) < 4;
 
-        /// <summary>Takes a line down. Rope and buckets go to whoever does it, or fall where they are.</summary>
-        public void TakeDown(Cable line, IServerPlayer to = null)
+        /// <summary>Into the bag, and what does not fit in there onto the ground. The game says yes already when only a part of it went in.</summary>
+        void Give(ItemStack s, IServerPlayer to, Vec3d at) { if (s == null || s.StackSize <= 0) return; to?.InventoryManager.TryGiveItemstack(s, true); if (s.StackSize > 0) sapi.World.SpawnItemEntity(s, at); }
+
+        /// <summary>Takes a line down. Rope and buckets go to whoever does it, or fall where they are. What hangs where nobody is would be lost there: it falls where it came down.</summary>
+        public void TakeDown(Cable line, IServerPlayer to = null, Vec3d where = null)
         {
-            if (!lines.Remove(line.Id, out var run)) return; void Give(ItemStack s, Vec3d at) { if (s == null) return; if (to == null || !to.InventoryManager.TryGiveItemstack(s, true)) sapi.World.SpawnItemEntity(s, at); }
-            foreach (var b in line.Buckets) { var at = line.Place(line.Now(b), out _).Add(0, -.8, 0); Give(BucketItem(), at); foreach (var s in Read(b.Goods)) Give(s, at); }
-            foreach (var p in run.Posts) foreach (var s in p.Arrived) Give(s, p.Pos.ToVec3d().Add(.5, .5, .5));
-            if (line.Rope > .5 && sapi.World.GetItem(new AssetLocation(line.Kind)) is ItemCoil coil) for (double left = line.Rope; left > .05; left -= ItemCoil.Longest) Give(coil.Roll(Math.Min(left, ItemCoil.Longest), line.Strands), line.Stands[0].AddCopy(0, .2, 0));
-            net.BroadcastPacket(new CableNews { Id = line.Id });
+            if (!lines.Remove(line.Id, out var run)) return; bool Loaded(Vec3d p) => sapi.World.BlockAccessor.GetChunkAtBlockPos(p.AsBlockPos) != null; where = to?.Entity.Pos.XYZ ?? new[] { where }.Concat(line.Stands).FirstOrDefault(p => p != null && Loaded(p)) ?? line.Stands[0];
+            foreach (int end in new[] { 0, line.Stands.Length - 1 }) if (Shaft(line, end) is { } shaft) shaft.Pull = 0;
+            foreach (var b in line.Buckets) { var at = line.Place(line.Now(b), out _).Add(0, -.8, 0); if (!Loaded(at)) at = where; Give(BucketItem(), to, at); foreach (var s in Read(b.Goods)) Give(s, to, at); }
+            if (line.Rope > .5 && sapi.World.GetItem(new AssetLocation(line.Kind)) is ItemCoil coil) for (double left = line.Rope; left > .05; left -= ItemCoil.Longest) Give(coil.Roll(Math.Min(left, ItemCoil.Longest), line.Strands), to, where.AddCopy(0, .2, 0));
+            Send(run, new CableNews { Id = line.Id });
         }
 
         ItemStack BucketItem() => sapi.World.GetItem(new AssetLocation("ropewerks:cablebucket")) is { } i ? new ItemStack(i) : null;
@@ -103,7 +112,7 @@ namespace RopeWerks
         /// <summary>A wheel is gone, and the line comes down with it. Without a saddle the rope hangs from its neighbours.</summary>
         public void StandGone(BlockPos p)
         {
-            if (LineAt(p) is not { } line) return; int at = Array.FindIndex(line.Stands, s => CellOf(s).Equals(p)); if (at <= 0 || at >= line.Stands.Length - 1) { TakeDown(line); return; }
+            if (LineAt(p) is not { } line) return; int at = Array.FindIndex(line.Stands, s => CellOf(s).Equals(p)); if (at <= 0 || at >= line.Stands.Length - 1) { TakeDown(line, null, line.Stands[Math.Max(0, at)]); return; }
             var run = lines[line.Id]; double was = line.Loop; line.SetStands(line.Stands.Where((_, i) => i != at).ToList()); double share = line.Loop / was; line.Gone *= share; foreach (var b in line.Buckets) b.At *= share; line.Weigh(); FindPosts(run); Tell(run);
         }
 
@@ -115,22 +124,31 @@ namespace RopeWerks
 
         void FindPosts(Run r)
         {
-            r.Finding.Clear(); r.Check = 0; r.Whole = false; var old = r.Posts.ToList(); r.Posts.Clear(); var ba = sapi.World.BlockAccessor; var line = r.Line; double w1 = line.Weight(false), w2 = line.Weight(true); var seen = new HashSet<BlockPos>();
+            r.Finding.Clear(); r.Check = 0; r.Whole = r.Search = false; var old = r.Posts.ToList(); r.Posts.Clear(); var ba = sapi.World.BlockAccessor; var line = r.Line; double w1 = line.Weight(false), w2 = line.Weight(true); var seen = new HashSet<BlockPos>();
             foreach (var p in line.Pieces)
             {
                 double sag = line.Sag(p, p.Back ? w2 : w1); int n = Math.Max(2, (int)Math.Ceiling(p.Length)); for (int i = 0; i <= n; i++)
                 {
                     var at = Cable.Place(p, p.Length * i / n, sag, out _); int bx = (int)Math.Floor(at.X), by = (int)Math.Floor(at.Y), bz = (int)Math.Floor(at.Z);
-                    for (int x = bx - 2; x <= bx + 2; x++) for (int z = bz - 2; z <= bz + 2; z++) for (int y = by - 3; y <= by + 3; y++) { var c = new BlockPos(x, y, z, 0); if (seen.Contains(c) || ba.GetBlock(c) is not BlockCablePost post) continue; seen.Add(c); double u = line.Nearest(Reach(c), out _); var q = line.Place(u, out _); var to = Reach(c); double side = Math.Sqrt((q.X - to.X) * (q.X - to.X) + (q.Z - to.Z) * (q.Z - to.Z)); if (side > Beside || Math.Abs(q.Y - to.Y) > Above) continue; var was = old.FirstOrDefault(o => o.Pos.Equals(c)); var now = was ?? new Post { Pos = c, Tips = post.Tips }; now.At = u; r.Posts.Add(now); }
+                    for (int x = bx - 2; x <= bx + 2; x++) for (int z = bz - 2; z <= bz + 2; z++) for (int y = by - 3; y <= by + 3; y++) { var c = new BlockPos(x, y, z, 0); if (seen.Contains(c) || ba.GetBlock(c) is not BlockCablePost post) continue; seen.Add(c); double u = line.Nearest(Reach(c), out _); var q = line.Place(u, out _); var to = Reach(c); double side = Math.Sqrt((q.X - to.X) * (q.X - to.X) + (q.Z - to.Z) * (q.Z - to.Z)); if (side > Beside || Math.Abs(q.Y - to.Y) > Above) continue; var was = old.FirstOrDefault(o => o.Pos.Equals(c)); var now = was ?? new Post { Pos = c }; (now.Tips, now.At) = (post.Tips, u); r.Posts.Add(now); }
                 }
             }
             // A post in a chunk that is away has not gone.
-            foreach (var o in old) if (!r.Posts.Contains(o) && ba.GetChunkAtBlockPos(o.Pos) == null) r.Posts.Add(o); else if (!r.Posts.Contains(o)) foreach (var s in o.Arrived) sapi.World.SpawnItemEntity(s, Reach(o.Pos));
+            foreach (var o in old) if (!r.Posts.Contains(o) && ba.GetChunkAtBlockPos(o.Pos) == null) { o.At = line.Nearest(Reach(o.Pos), out _); r.Posts.Add(o); } FindBoxes(r);
         }
+
+        void FindBoxes(Run r) { foreach (var p in r.Posts) if (sapi.World.BlockAccessor.GetChunkAtBlockPos(p.Pos) != null) p.Box = CableBoxes.Find(sapi.World, p.Pos, r.Line, p.At, p.Box, out _); }
+
+        // ------------------------------------------------------------ who gets to hear of it
+
+        /// <summary>How far somebody is from a line, seen from above.</summary>
+        static double Near(Cable line, Vec3d at) { double best = double.MaxValue; var s = line.Stands; for (int i = 1; i < s.Length; i++) { double dx = s[i].X - s[i - 1].X, dz = s[i].Z - s[i - 1].Z, l = dx * dx + dz * dz, t = l < 1e-9 ? 0 : Math.Clamp(((at.X - s[i - 1].X) * dx + (at.Z - s[i - 1].Z) * dz) / l, 0, 1), x = s[i - 1].X + dx * t - at.X, z = s[i - 1].Z + dz * t - at.Z; best = Math.Min(best, x * x + z * z); } return Math.Sqrt(best); }
+        void Listeners(Run r) { foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>()) if (p.Entity != null && p.ConnectionState == EnumClientState.Playing) { if (Near(r.Line, p.Entity.Pos.XYZ) > Heard) { if (r.Hear.Remove(p.PlayerUID)) net.SendPacket(new CableNews { Id = r.Line.Id }, p); } else if (r.Hear.Add(p.PlayerUID)) net.SendPacket(new CableNews { Id = r.Line.Id, Line = r.Line }, p); } }
+        void Send(Run r, CableNews n) { foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>()) if (r.Hear.Contains(p.PlayerUID)) net.SendPacket(n, p); }
 
         // ------------------------------------------------------------ turning
 
-        void Tick(float dt) { foreach (var r in lines.Values.ToList()) Step(r, Math.Min(dt, .5)); }
+        void Tick(float dt) { boxes.CameBack(); if (sapi.World.ElapsedMilliseconds >= tidy) { tidy = sapi.World.ElapsedMilliseconds + 2000; boxes.Tidy(lines.Values.SelectMany(r => r.Posts).Where(p => p.Box != null).Select(p => p.Box).ToHashSet()); } foreach (var r in lines.Values.ToList()) Step(r, Math.Min(dt, .5)); }
 
         /// <summary>For checks: lets time go by for one line without waiting for it.</summary>
         public void Step(Cable line, double dt) { if (lines.TryGetValue(line.Id, out var r)) Step(r, dt); }
@@ -140,8 +158,13 @@ namespace RopeWerks
         void Step(Run r, double dt)
         {
             var line = r.Line; if (line.Gear != 0) line.Weigh(); string stuck = ""; bool changed = false; long now = sapi.World.ElapsedMilliseconds;
-            // What is in the boxes is looked at now and then, so that it is known when their chunks go.
-            if (now >= r.Peek) { r.Peek = now + 2000; foreach (var p in r.Posts) CameBack(r, p); } if (line.Gear != 0) Look(r);
+            if (now >= r.Peek)
+            {
+                // Now and then: is anything of it missing, which boxes stand at its posts, who is near?
+                r.Peek = now + 2000; foreach (var s in line.Stands) if (Stands(sapi.World.BlockAccessor, CellOf(s)) == false) { StandGone(CellOf(s)); return; } if (r.Search) FindPosts(r); else FindBoxes(r); Listeners(r);
+            }
+            // Where nobody is, what falls would be lost: there it parts when somebody comes.
+            if ((line.Gear != 0 || r.Dirty) && line.Most(out int weak) > line.Breaks && line.Stands.Any(s => Stands(sapi.World.BlockAccessor, CellOf(s)) != null)) { Part(line, weak); return; } if (line.Gear != 0) Look(r);
             var a = Shaft(line, 0); var b = Shaft(line, line.Stands.Length - 1); var shaft = a is { Joined: true } ? a : b is { Joined: true } ? b : null; bool near = a != null && b != null; if (shaft != null && line.DrivenAtScrew != (shaft == b)) { line.DrivenAtScrew = shaft == b; changed = true; }
             foreach (var idle in new[] { a, b }) if (idle != null && idle != shaft) idle.Pull = 0;
             if (line.Gear == 0) { line.Speed = 0; if (shaft != null) shaft.Pull = 0; }
@@ -151,24 +174,28 @@ namespace RopeWerks
                 double needs = line.Needs(line.Gear), holds = line.Holds(line.Gear);
                 if (shaft != null)
                 {
-                    // The rope goes as fast as the wheel, or the wheel slips under it and rubs as hard as it can.
-                    if (Math.Abs(needs) > holds) { line.Speed = 0; stuck = "slips"; shaft.Pull = holds * .9; } else { shaft.Pull = needs; line.Speed = shaft.Runs * line.Gear; if (shaft.Runs < .02) stuck = "shaft"; }
+                    // The rope goes as fast as the wheel, or the wheel slips under it and rubs as hard as it can. A line that pulls harder than the wheel can hold slides round it.
+                    if (needs > holds) { line.Speed = 0; stuck = "slips"; shaft.Pull = holds * .9; } else if (-needs > holds) { shaft.Pull = -holds * .9; Slide(needs); } else { shaft.Pull = needs; line.Speed = shaft.Runs * line.Gear; if (shaft.Runs < .02) stuck = "shaft"; }
                 }
                 else if (needs >= 0) { line.Speed = 0; stuck = "no-shaft"; }
-                else { double all = line.Loop * line.KgPerBlock + line.Buckets.Sum(q => Cable.Empty + q.Kg); line.Speed = line.Gear * Math.Min(Cable.Governed, Math.Abs(line.Speed) + -needs / Math.Max(50, all) * dt); }
-                if (line.Most(out int where) > line.Breaks) { Part(line, where); return; }
+                else Slide(needs);
             }
-            // Far from everybody it goes on as it went.
-            if (line.Speed != 0) { double before = line.Gone; line.Gone += line.Speed * dt; changed |= Pass(r, before, line.Gone); double loop = line.Loop; if (Math.Abs(line.Gone) > 64 * loop) line.Gone = Math.IEEERemainder(line.Gone, loop); }
+            // Far from everybody it goes on as it went. Nobody can say whether it would start.
+            else if (line.Speed == 0) stuck = "far";
+            void Slide(double needs) { double all = line.Loop * line.KgPerBlock + line.Buckets.Sum(q => Cable.Empty + q.Kg); line.Speed = line.Gear * Math.Min(Cable.Governed, Math.Abs(line.Speed) + -needs / Math.Max(50, all) * dt); }
+            if (line.Speed != 0) { double before = line.Gone; line.Gone += line.Speed * dt; Pass(r, before, line.Gone); double loop = line.Loop; if (Math.Abs(line.Gone) > 64 * loop) line.Gone = Math.IEEERemainder(line.Gone, loop); }
             if (stuck != line.Stuck) { line.Stuck = stuck; changed = true; }
-            if (changed || r.Dirty) Tell(r); else if (Math.Abs(line.Speed - r.Told) > .02 || line.Speed != 0 && sapi.World.ElapsedMilliseconds - r.News > 2000) { r.Told = line.Speed; r.News = sapi.World.ElapsedMilliseconds; net.BroadcastPacket(new CableNews { Id = line.Id, Moves = true, Gone = line.Gone, Speed = line.Speed }); }
+            if (changed || r.Dirty || r.Changed.Count > 3) Tell(r); else if (r.Changed.Count > 0 || Math.Abs(line.Speed - r.Told) > .02 || line.Speed != 0 && now - r.News > 2000)
+            {
+                foreach (int i in r.Changed) if (i < line.Buckets.Count) Send(r, new CableNews { Id = line.Id, Which = i + 1, Bucket = line.Buckets[i] }); r.Changed.Clear(); r.Told = line.Speed; r.News = now; Send(r, new CableNews { Id = line.Id, Moves = true, Gone = line.Gone, Speed = line.Speed });
+            }
         }
 
-        void Tell(Run r) { r.Dirty = false; r.Told = r.Line.Speed; r.News = sapi.World.ElapsedMilliseconds; net.BroadcastPacket(new CableNews { Id = r.Line.Id, Line = r.Line }); }
+        void Tell(Run r) { r.Dirty = false; r.Changed.Clear(); r.Told = r.Line.Speed; r.News = sapi.World.ElapsedMilliseconds; Send(r, new CableNews { Id = r.Line.Id, Line = r.Line }); }
 
         void Part(Cable line, int where)
         {
-            var at = line.Stands[where]; sapi.World.PlaySoundAt(new AssetLocation("game:sounds/effect/roperip"), at.X, at.Y, at.Z, null, true, 48); TakeDown(line);
+            var at = line.Stands[where]; sapi.World.PlaySoundAt(new AssetLocation("game:sounds/effect/roperip"), at.X, at.Y, at.Z, null, true, 48); TakeDown(line, null, at);
         }
 
         // ------------------------------------------------------------ what a bucket would touch
@@ -205,6 +232,7 @@ namespace RopeWerks
         {
             if (at == null) return; var mid = at.ToVec3d().Add(.5, .5, .5); foreach (var r in lines.Values)
             {
+                if (Near(r.Line, mid) < 4) r.Peek = 0;          // it may have been a box
                 var s = r.Line.Stands; if (r.Line.Gear == 0 || mid.X < s.Min(p => p.X) - 3 || mid.X > s.Max(p => p.X) + 3 || mid.Z < s.Min(p => p.Z) - 3 || mid.Z > s.Max(p => p.Z) + 3) continue; double u = r.Line.Nearest(mid.AddCopy(0, .7, 0), out double away); if (away > 3) continue;
                 r.Blocked.RemoveAll(b => b.To > u - 2.5 && b.From < u + 2.5); for (double v = Math.Max(0, u - 2.5); v < Math.Min(r.Line.Loop, u + 2.5); v += Each) if (!Free(r, v)) r.Blocked.Add((v, v));
             }
@@ -217,77 +245,20 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ goods
 
-        public static List<ItemStack> Read(byte[] from, IWorldAccessor world) { var all = new List<ItemStack>(); if (from == null || from.Length == 0) return all; using var r = new BinaryReader(new MemoryStream(from)); int n = r.ReadInt32(); for (int i = 0; i < n; i++) { var s = new ItemStack(r); if (s.ResolveBlockOrItem(world)) all.Add(s); } return all; }
-        List<ItemStack> Read(byte[] from) => Read(from, sapi.World);
-        public static byte[] Write(List<ItemStack> all) { if (all == null || all.Count == 0) return null; using var m = new MemoryStream(); using var w = new BinaryWriter(m); w.Write(all.Count); foreach (var s in all) s.ToBytes(w); return m.ToArray(); }
+        List<ItemStack> Read(byte[] from) => CableBoxes.Read(from, sapi.World);
         /// <summary>What goods weigh, by the same rule as in a box aboard a ship.</summary>
         static double KgOf(IEnumerable<ItemStack> all) => all.Sum(AtlasCore.Physics.Weights.StackCargoKg);
-
-        /// <summary>Puts a stack to the others, as much of it as goes in. What does not stays in the stack.</summary>
-        bool Into(List<ItemStack> all, ItemStack s, int slots)
-        {
-            bool some = false; foreach (var o in all) { if (s.StackSize <= 0) return some; int room = o.Collectible.MaxStackSize - o.StackSize; if (room <= 0 || !o.Equals(sapi.World, s, GlobalConstants.IgnoredStackAttributes)) continue; int n = Math.Min(room, s.StackSize); o.StackSize += n; s.StackSize -= n; some = true; }
-            while (s.StackSize > 0 && all.Count < slots) { var part = s.Clone(); part.StackSize = Math.Min(s.StackSize, s.Collectible.MaxStackSize); s.StackSize -= part.StackSize; all.Add(part); some = true; } return some;
-        }
-
-        void Fill(Cable line, CableBucket b, List<ItemStack> goods) { line.Weigh(); goods.RemoveAll(s => s.StackSize <= 0); b.Goods = Write(goods); b.Kg = KgOf(goods); }
-
-        /// <summary>The box that a post works with: behind a chute, below a tipping post.</summary>
-        IInventory BoxOf(Post p)
-        {
-            var ba = sapi.World.BlockAccessor; IInventory In(BlockPos c) => ba.GetBlockEntity(c) is IBlockEntityContainer box ? box.Inventory : null; if (ba.GetBlock(p.Pos) is not BlockCablePost post) return null;
-            if (!p.Tips) return In(p.Pos.AddCopy(post.Behind)) ?? In(p.Pos.UpCopy()); var at = lines.Values.FirstOrDefault(r => r.Posts.Contains(p))?.Line is { } line ? line.Place(p.At, out _) : Reach(p.Pos); int x = (int)Math.Floor(at.X), z = (int)Math.Floor(at.Z);
-            for (int y = (int)Math.Floor(at.Y - .5); y > at.Y - 8; y--) { var c = new BlockPos(x, y, z, 0); if (In(c) is { } inv) return inv; if (ba.GetBlock(c).GetCollisionBoxes(ba, c) is { Length: > 0 }) return null; } return null;
-        }
-
-        bool IsAway(Post p) => sapi.World.BlockAccessor.GetChunkAtBlockPos(p.Pos) == null;
+        static void Fill(Cable line, CableBucket b, List<ItemStack> goods) { line.Weigh(); goods.RemoveAll(s => s.StackSize <= 0); b.Goods = CableBoxes.Write(goods); b.Kg = KgOf(goods); }
 
         /// <summary>The loop has moved from one place to another. Which buckets went past a post on the way?</summary>
-        bool Pass(Run r, double before, double after)
+        void Pass(Run r, double before, double after)
         {
-            var line = r.Line; if (r.Posts.Count == 0 || line.Buckets.Count == 0) return false; double loop = line.Loop, moved = after - before; bool some = false;
-            foreach (var p in r.Posts)
+            var line = r.Line; if (r.Posts.Count == 0 || line.Buckets.Count == 0) return; double loop = line.Loop, moved = after - before;
+            foreach (var p in r.Posts) if (p.Box != null) for (int i = 0; i < line.Buckets.Count; i++)
             {
-                foreach (var b in line.Buckets)
-                {
-                    double from = p.At - line.Around(b.At + before); from = moved >= 0 ? (from % loop + loop) % loop : -((-from % loop + loop) % loop); if (moved >= 0 ? from <= 0 || from > moved : from >= 0 || from < moved) continue;
-                    if (p.Tips ? Tip(line, p, b) : Load(line, p, b)) some = true;
-                }
+                var b = line.Buckets[i]; double from = p.At - line.Around(b.At + before); from = moved >= 0 ? (from % loop + loop) % loop : -((-from % loop + loop) % loop); if (moved >= 0 ? from <= 0 || from > moved : from >= 0 || from < moved || p.Tips && b.Goods == null) continue;
+                var goods = Read(b.Goods); if (p.Tips ? goods.Count == 0 || !boxes.Put(p.Box, goods) : !boxes.Take(p.Box, goods, Slots)) continue; Fill(line, b, goods); r.Changed.Add(i);
             }
-            return some;
-        }
-
-        bool Tip(Cable line, Post p, CableBucket b)
-        {
-            var goods = Read(b.Goods); if (goods.Count == 0) return false; if (p.Away) { p.Arrived.AddRange(goods); Fill(line, b, new()); return true; }
-            var box = BoxOf(p); if (box == null) return false; bool some = false; foreach (var s in goods) some |= Drop(box, s); if (some) Fill(line, b, goods); return some;
-        }
-
-        bool Drop(IInventory box, ItemStack s)
-        {
-            bool some = false; var from = new DummySlot(s); for (int k = 0; k < box.Count && from.StackSize > 0; k++) { var best = box.GetBestSuitedSlot(from, null, new List<ItemSlot>()); if (best?.slot == null) break; int n = from.TryPutInto(sapi.World, best.slot, from.StackSize); if (n <= 0) break; best.slot.MarkDirty(); some = true; } if (from.Empty) s.StackSize = 0; return some;
-        }
-
-        bool Load(Cable line, Post p, CableBucket b)
-        {
-            var goods = Read(b.Goods); bool some = false;
-            if (p.Away) { foreach (var s in p.Box) { int n = s.StackSize; var one = s.Clone(); if (!Into(goods, one, Slots)) continue; int took = n - one.StackSize; s.StackSize -= took; var note = s.Clone(); note.StackSize = took; Into(p.Taken, note, 999); some = true; } p.Box.RemoveAll(s => s.StackSize <= 0); }
-            else if (BoxOf(p) is { } box) foreach (var slot in box) { if (slot.Empty) continue; int n = slot.StackSize; var one = slot.Itemstack.Clone(); if (!Into(goods, one, Slots)) continue; slot.TakeOut(n - one.StackSize); slot.MarkDirty(); some = true; }
-            if (some) Fill(line, b, goods); return some;
-        }
-
-        /// <summary>Its chunk has gone, or is there again. Then what happened meanwhile happens to the real box.</summary>
-        void CameBack(Run r, Post p)
-        {
-            bool away = IsAway(p); if (away == p.Away) { if (!away) Remember(p); return; } p.Away = away; if (away) return; var box = BoxOf(p);
-            foreach (var t in p.Taken) { if (box == null) break; foreach (var slot in box) { if (t.StackSize <= 0) break; if (slot.Empty || !slot.Itemstack.Equals(sapi.World, t, GlobalConstants.IgnoredStackAttributes)) continue; int n = Math.Min(t.StackSize, slot.StackSize); slot.TakeOut(n); slot.MarkDirty(); t.StackSize -= n; } } p.Taken.Clear();
-            foreach (var s in p.Arrived) if (box != null) Drop(box, s); p.Arrived.RemoveAll(s => s.StackSize <= 0);
-        }
-
-        void Remember(Post p)
-        {
-            if (p.Arrived.Count > 0 && BoxOf(p) is { } to) { foreach (var s in p.Arrived) Drop(to, s); p.Arrived.RemoveAll(s => s.StackSize <= 0); }
-            if (!p.Tips) p.Box = BoxOf(p) is { } box ? box.Where(s => !s.Empty).Select(s => s.Itemstack.Clone()).ToList() : new();
         }
 
         // ------------------------------------------------------------ hands
@@ -305,11 +276,11 @@ namespace RopeWerks
             switch (m.What)
             {
                 case CableAct.Unclamp:
-                    line.Buckets.Remove(near); line.Weigh(); foreach (var s in goods.Append(BucketItem())) if (s != null && !by.InventoryManager.TryGiveItemstack(s, true)) sapi.World.SpawnItemEntity(s, by.Entity.Pos.XYZ); r.Dirty = true; break;
+                    line.Buckets.Remove(near); line.Weigh(); foreach (var s in goods.Append(BucketItem())) Give(s, by, by.Entity.Pos.XYZ); r.Dirty = true; break;
                 case CableAct.Put when slot is { Empty: false }:
-                    var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!Into(goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(line, near, goods); r.Dirty = true; break;
+                    var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!CableBoxes.Into(sapi.World, goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(line, near, goods); r.Dirty = true; break;
                 case CableAct.Take when goods.Count > 0:
-                    var last = goods[^1]; goods.RemoveAt(goods.Count - 1); if (!by.InventoryManager.TryGiveItemstack(last, true)) sapi.World.SpawnItemEntity(last, by.Entity.Pos.XYZ); Fill(line, near, goods); r.Dirty = true; break;
+                    var last = goods[^1]; goods.RemoveAt(goods.Count - 1); Give(last, by, by.Entity.Pos.XYZ); Fill(line, near, goods); r.Dirty = true; break;
             }
         }
 
@@ -319,16 +290,19 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ saving
 
+        const string Key = "ropewerks.cables";
+
         void Save()
         {
-            var all = new CableStore(); foreach (var r in lines.Values) { all.Lines.Add(r.Line); foreach (var p in r.Posts) if (p.Away || p.Arrived.Count > 0) all.Waits.Add(new CableWaits { Line = r.Line.Id, X = p.Pos.X, Y = p.Pos.Y, Z = p.Pos.Z, Tips = p.Tips, Arrived = Write(p.Arrived), Box = Write(p.Box), Taken = Write(p.Taken) }); else all.Waits.Add(new CableWaits { Line = r.Line.Id, X = p.Pos.X, Y = p.Pos.Y, Z = p.Pos.Z, Tips = p.Tips, Box = Write(p.Box) }); }
-            sapi.WorldManager.SaveGame.StoreData("ropewerks.cables", SerializerUtil.Serialize(all));
+            var all = new CableStore { Boxes = boxes.Save() }; foreach (var r in lines.Values) { all.Lines.Add(r.Line); foreach (var p in r.Posts) all.Posts.Add(new CablePostSaved { Line = r.Line.Id, X = p.Pos.X, Y = p.Pos.Y, Z = p.Pos.Z, Tips = p.Tips, Box = p.Box == null ? null : new[] { p.Box.X, p.Box.Y, p.Box.Z } }); }
+            sapi.WorldManager.SaveGame.StoreData(Key, SerializerUtil.Serialize(all));
         }
 
         void Load()
         {
-            lines.Clear(); if (sapi.WorldManager.SaveGame.GetData("ropewerks.cables") is not { Length: > 0 } data) return; CableStore all; try { all = SerializerUtil.Deserialize<CableStore>(data); } catch (Exception e) { sapi.Logger.Error("[ropewerks] The cableways in this save cannot be read: " + e.Message); return; }
-            foreach (var line in all.Lines) if (line.Stands.Length > 1) { var r = lines[line.Id] = new Run { Line = line }; foreach (var w in all.Waits.Where(w => w.Line == line.Id)) { var p = new Post { Pos = new BlockPos(w.X, w.Y, w.Z, 0), Tips = w.Tips, Away = true, Arrived = Read(w.Arrived), Box = Read(w.Box), Taken = Read(w.Taken) }; p.At = line.Nearest(Reach(p.Pos), out _); r.Posts.Add(p); } }
+            lines.Clear(); if (sapi.WorldManager.SaveGame.GetData(Key) is not { Length: > 0 } data) return; CableStore all;
+            try { all = SerializerUtil.Deserialize<CableStore>(data); } catch (Exception e) { sapi.WorldManager.SaveGame.StoreData(Key + ".unread", data); sapi.Logger.Error("[ropewerks] The cableways in this save cannot be read, and are kept as they are under " + Key + ".unread: " + e.Message); return; }
+            boxes.Load(all.Boxes); foreach (var line in all.Lines) if (line.Stands.Length > 1) { var r = lines[line.Id] = new Run { Line = line, Search = true }; foreach (var p in all.Posts.Where(p => p.Line == line.Id)) { var pos = new BlockPos(p.X, p.Y, p.Z, 0); r.Posts.Add(new Post { Pos = pos, Tips = p.Tips, At = line.Nearest(Reach(pos), out _), Box = p.Box is { Length: 3 } b ? new BlockPos(b[0], b[1], b[2], 0) : null }); } }
         }
     }
 }
