@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using AtlasCore.Api;
@@ -107,10 +108,16 @@ namespace RopeWerks
             {
                 if (atlas == null) return null;
                 if (id != default && atlas.GetRope(id) is { } r && Mine(r)) return r;
-                id = default; foreach (var o in atlas.Ropes) if (Mine(o)) { id = o.Id; return o; }
-                return null;
+                return Among(atlas.Ropes);
             }
         }
+        bool empty; RopeSystem system;
+        IRope Among(IEnumerable<IRope> ropes) { id = default; empty = false; foreach (var o in ropes) if (Mine(o)) { id = o.Id; return o; } empty = true; return null; }
+        /// <summary>
+        /// The same for the look ten times a second. Every fresh list of all ropes is a copy, and a winch that is known to be empty can do with the one that all share. That is a twentieth of a second old at most.
+        /// After loading, and right after its rope was cut, it wants the fresh one: the piece on the drum is another rope by then, and without a rope it would forget its order.
+        /// </summary>
+        IRope Look() => id == default && empty ? Among((system ??= Api.ModLoader.GetModSystem<RopeSystem>()).Now) : Rope;
 
         /// <summary>The winch that a rope runs on, ashore or aboard. Null when it runs on none.</summary>
         public static WinchEntity Of(ICoreAPI api, IAtlasPhysicsApi atlas, IRope r)
@@ -259,7 +266,7 @@ namespace RopeWerks
 
         void Turn(float dt)
         {
-            if (Rope is not { } r)
+            if (Look() is not { } r)
             {
                 if (Power != null) Power.Pull = 0;
                 if (Winding || AutoOrder != 0 || !string.IsNullOrEmpty(AutoStuck)) { Winding = false; Braked = true; AutoOrder = 0; AutoStuck = ""; MarkDirty(); }
