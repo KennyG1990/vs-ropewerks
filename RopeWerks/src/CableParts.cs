@@ -49,7 +49,7 @@ namespace RopeWerks
         {
             if (RopeSystem.Rests(world.Api) || !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return false; if (CableLaying.Click(world, by, sel.Position, true)) return true;
             if (world.Side == EnumAppSide.Client) return world.Api.ModLoader.GetModSystem<CableView>()?.LineAt(sel.Position) != null; var system = world.Api.ModLoader.GetModSystem<CableSystem>(); if (system.LineAt(sel.Position) is not { } line) return false; var c = by.Entity.Controls; bool shift = c.ShiftKey || c.Sneak;
-            if (c.CtrlKey) { system.TakeDown(line, (IServerPlayer)by); return true; }
+            if (c.CtrlKey) { system.Fetch(line, (IServerPlayer)by); return true; }
             if (sel.SelectionBoxIndex == Screw) { system.Screw(line, line.Notch + (shift ? -1 : 1)); world.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), sel.Position.X + .5, sel.Position.Y + .5, sel.Position.Z + .5); return true; }
             system.Lever(line, line.Gear != 0 ? 0 : shift ? -1 : 1); world.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), sel.Position.X + .5, sel.Position.Y + .5, sel.Position.Z + .5); return true;
         }
@@ -123,7 +123,7 @@ namespace RopeWerks
         /// <summary>A chute turns its back to the box it was put on or stands beside, a tipping post its arm to the rope. Otherwise both look the way their builder looks.</summary>
         public override bool TryPlaceBlock(IWorldAccessor world, IPlayer by, ItemStack stack, BlockSelection sel, ref string failure)
         {
-            if (!CanPlaceBlock(world, by, sel, ref failure)) return false; var at = sel.Position; bool Box(BlockFacing f) => world.BlockAccessor.GetBlockEntity(at.AddCopy(f)) is IBlockEntityContainer; BlockFacing side = null;
+            if (!CanPlaceBlock(world, by, sel, ref failure)) return false; var at = sel.Position; bool Box(BlockFacing f) => CableBoxes.BoxAt(world.BlockAccessor, at.AddCopy(f)) != null; BlockFacing side = null;
             if (!Tips) side = sel.Face.IsHorizontal && Box(sel.Face.Opposite) ? sel.Face.Opposite : BlockFacing.HORIZONTALS.FirstOrDefault(Box);
             else
             {
@@ -137,7 +137,7 @@ namespace RopeWerks
         public override string GetPlacedBlockInfo(IWorldAccessor world, BlockPos pos, IPlayer forPlayer)
         {
             if (RopeSystem.Rests(world.Api) || world.Api.ModLoader.GetModSystem<CableView>() is not { } view) return ""; Cable line = null; double at = 0, near = 3; var mid = pos.ToVec3d().Add(.5, .5, .5); foreach (var l in view.Lines) { double u = l.Nearest(mid, out double away); if (away < near) (line, at, near) = (l, u, away); }
-            if (line == null) return Lang.Get("ropewerks:cable-post-no-line"); var box = CableBoxes.Find(world, pos, line, at, null, out bool foreign); if (foreign) return Lang.Get("ropewerks:cable-post-foreign"); if (box == null) return Lang.Get(Tips ? "ropewerks:cable-post-no-box-below" : "ropewerks:cable-post-no-box"); return Lang.Get(Tips ? "ropewerks:cable-post-into" : "ropewerks:cable-post-from", world.BlockAccessor.GetBlock(box).GetPlacedBlockName(world, box));
+            if (line == null) return Lang.Get("ropewerks:cable-post-no-line"); var box = CableBoxes.Find(world, pos, line, at, null, out string why); if (why != null) return Lang.Get("ropewerks:cable-post-" + why); if (box == null) return Lang.Get(Tips ? "ropewerks:cable-post-no-box-below" : "ropewerks:cable-post-no-box"); return Lang.Get(Tips ? "ropewerks:cable-post-into" : "ropewerks:cable-post-from", world.BlockAccessor.GetBlock(box).GetPlacedBlockName(world, box));
         }
 
         public override void OnBlockPlaced(IWorldAccessor world, BlockPos pos, ItemStack stack = null) { base.OnBlockPlaced(world, pos, stack); Told(world, pos); }

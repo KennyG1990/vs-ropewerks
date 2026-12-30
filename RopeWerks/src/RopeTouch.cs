@@ -371,7 +371,8 @@ namespace RopeWerks
     public sealed class RopeHint : HudElement
     {
         public string Shown { get; private set; } = "";
-        public RopeHint(ICoreClientAPI capi, string name = "ropewerks-hint") : base(capi)
+        public RopeHint(ICoreClientAPI capi) : this(capi, "ropewerks-hint") { }
+        public RopeHint(ICoreClientAPI capi, string name) : base(capi)
         {
             var text = ElementBounds.Fixed(0, 0, 800, 60);
             SingleComposer = capi.Gui.CreateCompo(name, ElementBounds.Fixed(EnumDialogArea.CenterBottom, 0, -190, 800, 60))

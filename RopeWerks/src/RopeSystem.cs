@@ -502,7 +502,7 @@ namespace RopeWerks
             // Everything that is left of the coil flies along.
             Atlas.SetRopeLength(id, rope.Full, rope.Full);
             Atlas.TieRope(id, true, RopeEnd.Loose());
-            if (!Fluke.On(rope) && ItemGrapnel.In(by)) { rope.Note = HookOps.AddToken(rope.Note, Fluke.B); UseUp(rope, by); } if (Fluke.On(rope)) { Of(id).By = by.PlayerUID; Of(id).Deaf = .3; }
+            if (!Fluke.On(rope) && !HookOps.HasHook(rope, true) && ItemGrapnel.In(by)) { rope.Note = HookOps.AddToken(rope.Note, Fluke.B); UseUp(rope, by); } if (Fluke.On(rope)) { Of(id).By = by.PlayerUID; Of(id).Deaf = .3; }
             // It flies as fast as whoever throws it moves along, wherever the other end is tied.
             var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d();
             Atlas.ThrowRope(id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z));
@@ -690,7 +690,7 @@ namespace RopeWerks
             {
                 case RopeAct.FitHook:
                     if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false }) return;
-                    if (HookOps.HasHook(r, m.EndB)) return;
+                    if (HookOps.HasHook(r, m.EndB)) return; if (Fluke.Has(r, m.EndB)) { Tell(by, "grapnel-here"); return; }
                     var hSlot = by.InventoryManager.ActiveHotbarSlot;
                     if (!HookOps.IsHookItem(hSlot?.Itemstack)) return;
                     var otherFit = m.EndB ? r.A : r.B;
