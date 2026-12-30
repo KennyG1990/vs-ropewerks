@@ -233,6 +233,7 @@ namespace RopeWerks
                 // Its rope was coiled up or torn from the hand a moment ago: there is nothing left here to tie.
                 if (Atlas.GetRope(id) is not { } rope || !InHandOf(rope, by)) { Forget(by, id); return; }
                 bool onWinch = OnWinch(rope);
+                if (!MayTeam(by, onWinch ? rope.B : rope.A, end)) return;
                 if (reevePulley)
                 {
                     double farPulley = PathLength(rope, at, onWinch);
@@ -243,7 +244,6 @@ namespace RopeWerks
                     Sound("effect/latch", at);
                     return;
                 }
-                if (!MayTeam(by, onWinch ? rope.B : rope.A, end)) return;
                 bool hookedClip = (targetBlock is BlockRing && HookOps.HasHook(rope, !onWinch)) || targetBlock is BlockHook;
                 if (onWinch)
                 {
@@ -437,14 +437,16 @@ namespace RopeWerks
         /// <summary>
         /// Whether a rope may join these two ends. Only for an animal before a sled or a cart: that stands on somebody's land as a chest does, and a stranger's animal before it would keep its own people from it.
         /// Whoever readied a sled or drove it last may always. SledWerks writes those two on it, and nothing else is needed from that mod.
+        /// Nobody is given for a grapnel whose thrower is not here any more: then it may only where the land is nobody's.
         /// </summary>
         bool MayTeam(IServerPlayer by, RopeEnd one, RopeEnd other)
         {
             if (one.Tie == RopeTie.Body) (one, other) = (other, one);
             if (one.Tie != RopeTie.Entity || other.Tie != RopeTie.Body || Atlas.GetBody(other.BodyId) is not { } sled) return true;
-            foreach (string tag in new[] { "sledwerks.readiedby", "sledwerks.drivenby" }) if (sled.Tags.TryGetValue(tag, out var who) && who == by.PlayerUID) return true;
+            foreach (string tag in new[] { "sledwerks.readiedby", "sledwerks.drivenby" }) if (sled.Tags.TryGetValue(tag, out var who) && who == by?.PlayerUID) return true;
             var at = sled.LocalToWorld(other.Cell is { } c ? new Vec3d(c.X + .5, c.Y + .5, c.Z + .5) : other.At);
-            return sapi.World.Claims.TryAccess(by, new BlockPos((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z), 0), EnumBlockAccessFlags.Use);
+            var land = new BlockPos((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z), 0);
+            return by != null ? sapi.World.Claims.TryAccess(by, land, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(land) is not { Length: > 0 };
         }
 
         /// <summary>Whether somebody may have the end of a rope in the hand whose other end is there. An animal follows whoever has its lead, and pulls what that is tied to next.</summary>
@@ -475,6 +477,7 @@ namespace RopeWerks
                 var farEnd = onWinch ? rope.B : rope.A;
                 if (farEnd.Tie == RopeTie.Entity && farEnd.EntityId == target.EntityId) return false;
                 if (!MayTeam(by, end, farEnd)) return false;
+                foreach (var way in rope.Guides) if (!MayTeam(by, end, way.At)) return false;
                 double far = PathLength(rope, at, onWinch);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
                 double length = Math.Max(.8, Math.Min(rope.Full, far * 1.003 + .05));
@@ -508,6 +511,7 @@ namespace RopeWerks
             if (blk is BlockPulley) { Tell(by, "capstan-not-pulley"); return false; }
             if (EndAt(by, sel) is not { } end || Where(end) is not { } at) return false;
             bool onWinch = OnWinch(rope);
+            if (!MayTeam(by, onWinch ? rope.B : rope.A, end)) return false;
             double far = PathLength(rope, at, onWinch);
             if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
             double mu = rope.Spec.Chain ? 0.14 : 0.22;
@@ -702,6 +706,7 @@ namespace RopeWerks
                 var targetFar = m.TargetEndB ? target.A : target.B;
                 if (targetFar.Tie == RopeTie.Hook) return;
                 if (targetFar.Tie == RopeTie.World && targetFar.Cell != null && !sapi.World.Claims.TryAccess(by, targetFar.Cell, EnumBlockAccessFlags.Use)) return;
+                if (!MayLead(by, targetFar) || !MayTeam(by, r.A, targetFar)) return;
                 if (HookOps.CountHookedToRope(Atlas, tid, m.TargetEndB) >= HookOps.MaxRopes) { Tell(by, "hook-full"); return; }
                 double far = PathLength(r, hAt, false);
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
@@ -728,6 +733,7 @@ namespace RopeWerks
                     if (!HookOps.IsHookItem(hSlot?.Itemstack)) return;
                     var otherFit = m.EndB ? r.A : r.B;
                     if (otherFit.Tie == RopeTie.World && otherFit.Cell != null && !sapi.World.Claims.TryAccess(by, otherFit.Cell, EnumBlockAccessFlags.Use)) return;
+                    if (!MayLead(by, otherFit)) return;
                     r.Note = HookOps.AddToken(r.Note, m.EndB ? HookOps.HookBToken : HookOps.HookAToken);
                     if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { hSlot.TakeOut(1); hSlot.MarkDirty(); }
                     Sound("effect/latch", at);

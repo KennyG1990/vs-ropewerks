@@ -60,15 +60,27 @@ namespace RopeRobot
             beast.WatchedAttributes.SetString("atlasHarnessOwner", "owner"); beast.WatchedAttributes.SetString("atlasHarnessGroups", "7"); var peg = Set("rock-granite", 0, 0, -3); var lead = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToEntity(beast.EntityId, new Vec3d(0, .9, 0), 0), RopeEnd.ToWorld(Mid(peg, y: 1.04), peg), beast.Pos.XYZ.DistanceTo(Mid(peg)) + 1, 10); var led2 = new List<string>();
             foreach (var name in new[] { "stranger", "owner" }) { var g = new Guest(sapi, name); Stand(g, Mid(peg, y: 0, z: -.8)); Do(g, lead, RopeAct.OpenKnot, true); led2.Add($"{name} {lead.B.Tie} {g.Told.LastOrDefault()}"); } Check("nobody else gets such an animal by opening the knot of its lead", led2.SequenceEqual(new[] { "stranger World ropewerks-animal-not-yours", "owner Hand " }) && lead.A.Tie == RopeTie.Entity, $"{string.Join("; ", led2)}");
             // Cut loose or dropped, its end lies in the grass.
-            led2.Clear(); atlas.TieRope(lead.Id, true, RopeEnd.Loose()); Run(1); foreach (var name in new[] { "stranger", "owner" }) { var g = new Guest(sapi, name); Stand(g, lead.PointAt(lead.Length).AddCopy(0, 0, .5)); Do(g, lead, RopeAct.TakeEnd, true); led2.Add($"{name} {lead.B.Tie} {g.Told.LastOrDefault()}"); } Check("nor by picking up the loose end of it", led2.SequenceEqual(new[] { "stranger Loose ropewerks-animal-not-yours", "owner Hand " }) && lead.A.Tie == RopeTie.Entity, $"{string.Join("; ", led2)}"); Clear(); ba.SetBlock(0, peg);
+            led2.Clear(); atlas.TieRope(lead.Id, true, RopeEnd.Loose()); Run(1); foreach (var name in new[] { "stranger", "owner" }) { var g = new Guest(sapi, name); Stand(g, lead.PointAt(lead.Length).AddCopy(0, 0, .5)); Do(g, lead, RopeAct.TakeEnd, true); led2.Add($"{name} {lead.B.Tie} {g.Told.LastOrDefault()}"); } Check("nor by picking up the loose end of it", led2.SequenceEqual(new[] { "stranger Loose ropewerks-animal-not-yours", "owner Hand " }) && lead.A.Tie == RopeTie.Entity, $"{string.Join("; ", led2)}");
+            // Nor by way of a hook: fitted to that end, or with a rope of one's own clipped onto a hook that hangs there.
+            {
+                led2.Clear(); atlas.RemoveRope(lead.Id); var dangles = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToEntity(beast.EntityId, new Vec3d(0, .9, 0), 0), RopeEnd.Loose(), 3, 10); Run(1); Vec3d Beside() => dangles.PointAt(dangles.Length).AddCopy(0, 0, .5);
+                foreach (var name in new[] { "stranger", "owner" }) { var g = new Guest(sapi, name, HookOps.MakeHookStack(sapi.World)); Stand(g, Beside()); Do(g, dangles, RopeAct.FitHook, true); led2.Add($"{name} {HookOps.HasHook(dangles, true)} {g.Told.LastOrDefault()}"); }
+                foreach (var name in new[] { "stranger", "owner" })
+                {
+                    var g = new Guest(sapi, name, Coil("flax").Roll(20)); Stand(g, Mid(peg, y: 0, z: -.8)); ropes.Tie(g.Player, g.Slot, Top(peg)); if (InHand(g) is not { } mine0) { led2.Add(name + " no rope"); continue; }
+                    Stand(g, Beside()); deed.Invoke(ropes, new object[] { g.Player, new RopeDeed { Rope = mine0.Id.ToString("N"), What = RopeAct.ClipToHook, TargetRope = dangles.Id.ToString("N"), TargetEndB = true } }); led2.Add($"{name} {mine0.B.Tie} {g.Told.LastOrDefault()}"); g.Slot.Itemstack = null; atlas.RemoveRope(mine0.Id);
+                }
+                Check("nor with a hook on that end, nor with a rope clipped onto one", led2.SequenceEqual(new[] { "stranger False ropewerks-animal-not-yours", "owner True ", "stranger Hand ropewerks-animal-not-yours", "owner Hook " }), $"{string.Join("; ", led2)}");
+            }
+            Clear(); ba.SetBlock(0, peg);
             Check("to an animal in harness only whoever put it on ties a rope, their group, the owner of the animal, a builder, and everybody when nobody's name is on the harness", may.SequenceEqual(new[] { "owner", "newcomer", "master", "builder", "friend", "latecomer", "mate", "anybody" }), $"tied by {string.Join(" ", may)}");
-            // In a town: the land where the animal and a sled stand is somebody else's. The own animal in the own harness asks nobody there. For a friend, for a harness on somebody else's animal and for the town's own sled the land is asked, whichever end is tied first. A sled that they have readied themselves is theirs. Without the town all of them may.
+            // In a town: the land where the animal and a sled stand is somebody else's. The own animal in the own harness asks nobody there. For a friend, for a harness on somebody else's animal and for the town's own sled the land is asked, whichever end is tied first. A sled that they have readied themselves is theirs. Then only the sled stands on that land and the animal beside it, so that it shows which place is asked. Without the town all of them may.
             {
                 var says0 = beast.WatchedAttributes; says0.SetString("atlasHarnessOwner", "owner"); says0.SetString("atlasHarnessGroups", "5"); var at0 = beast.Pos.AsBlockPos; var sled = atlas.CreateBody("raft", Mid(P(8, 0, 4), 0, 0, 0)); for (int x = 0; x < 3; x++) sled.SetBlock(x, 0, 0, "game:planks-oak-ud"); sled.IsAnchored = true; Run(.2);
-                var town = new LandClaim { OwnedByPlayerUid = "town", LastKnownOwnerName = "town" }; town.Areas.Add(new Cuboidi(at0.X - 3, at0.Y - 3, at0.Z - 5, at0.X + 12, at0.Y + 6, at0.Z + 5)); var seen = new List<string>();
-                foreach (bool claimed in new[] { true, false })
+                var town = new LandClaim { OwnedByPlayerUid = "town", LastKnownOwnerName = "town" }; town.Areas.Add(new Cuboidi(at0.X - 3, at0.Y - 3, at0.Z - 5, at0.X + 12, at0.Y + 6, at0.Z + 5)); var yard = new LandClaim { OwnedByPlayerUid = "town", LastKnownOwnerName = "town" }; yard.Areas.Add(new Cuboidi(P(7, -3, 0), P(12, 6, 9))); var seen = new List<string>();
+                foreach (var (where, plot) in new[] { ("town", town), ("yard", yard), ("open", null) })
                 {
-                    if (claimed) sapi.World.Claims.Add(town);
+                    if (plot != null) sapi.World.Claims.Add(plot);
                     try
                     {
                         foreach (var (name, mine, master, readied) in new[] { ("owner", 0, "", "town"), ("owner", 0, "", "owner"), ("friend", 5, "", "town"), ("owner", 0, "master", "town") })
@@ -79,16 +91,18 @@ namespace RopeRobot
                             string onto = "-"; if (InHand(g) is { } held) { g.Told.Clear(); Stand(g, Mid(P(7, 0, 4), y: 0)); ropes.Tie(g.Player, g.Slot, Top(atlas.LivePos(sled.Id, 0, 0, 0))); onto = held.B.Tie == RopeTie.Body ? "yes" : Why(g); } g.Slot.Itemstack = null; Clear2();
                             // The other way round: first to the sled, then to the animal.
                             g = Here(Coil("flax").Roll(10)); Stand(g, Mid(P(7, 0, 4), y: 0)); ropes.Tie(g.Player, g.Slot, Top(atlas.LivePos(sled.Id, 0, 0, 0))); bool begun = InHand(g)?.A.Tie == RopeTie.Body; g.Told.Clear(); string back = begun && ropes.TieToEntity(g.Player, g.Slot, beast) && atlas.Ropes.Any(x => x.A.Tie == RopeTie.Body && x.B.Tie == RopeTie.Entity) ? "yes" : begun ? Why(g) : "no knot on the sled"; g.Slot.Itemstack = null; Clear2();
-                            // Untied at the animal, and coiled up from there. The other end is on the sled already.
-                            string Off(RopeAct act) { var trace = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToEntity(beast.EntityId, new Vec3d(0, .9, 0), 0), RopeEnd.ToBody(sled.Id, new Vec3d(.5, 1.05, .5), new BlockPos(0, 0, 0, 0)), 6, 10); var h = Here(null); Do(h, trace, act); string got = act == RopeAct.CoilUp ? h.Rope > 9.9 ? "yes" : Why(h) : InHand(h) == trace ? "yes" : Why(h); h.Slot.Itemstack = null; Clear2(); return got; }
-                            seen.Add($"{(claimed ? "town" : "open")} {name}{(master == "" ? "" : " at the animal of a " + master)}{(readied == name ? " with a sled of their own" : "")}: tie {tied}, onto the sled {onto}, from the sled {back}, untie {Off(RopeAct.OpenKnot)}, coil up {Off(RopeAct.CoilUp)}");
+                            // Once round something on the sled, on its way to elsewhere.
+                            g = Here(Coil("flax").Roll(10)); string round = "-"; if (ropes.TieToEntity(g.Player, g.Slot, beast)) { g.Told.Clear(); Stand(g, Mid(P(7, 0, 4), y: 0)); round = ropes.WrapPost(g.Player, g.Slot, Top(atlas.LivePos(sled.Id, 0, 0, 0))) ? "yes" : Why(g); } g.Slot.Itemstack = null; Clear2();
+                            // Untied at the sled, and coiled up from the animal. A knot at an animal does not open by itself.
+                            string Off(RopeAct act) { var trace = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToEntity(beast.EntityId, new Vec3d(0, .9, 0), 0), RopeEnd.ToBody(sled.Id, new Vec3d(.5, 1.05, .5), new BlockPos(0, 0, 0, 0)), 6, 10); var h = Here(null); Do(h, trace, act, act == RopeAct.OpenKnot); string got = act == RopeAct.CoilUp ? h.Rope > 9.9 ? "yes" : Why(h) : InHand(h)?.Id == trace.Id ? "yes" : Why(h); h.Slot.Itemstack = null; Clear2(); return got; }
+                            seen.Add($"{where} {name}{(master == "" ? "" : " at the animal of a " + master)}{(readied == name ? " with a sled of their own" : "")}: tie {tied}, onto the sled {onto}, from the sled {back}, round it {round}, untie {Off(RopeAct.OpenKnot)}, coil up {Off(RopeAct.CoilUp)}");
                         }
                     }
-                    finally { if (claimed) sapi.World.Claims.Remove(town); }
+                    finally { if (plot != null) sapi.World.Claims.Remove(plot); }
                 }
                 void Clear2() { foreach (var x in atlas.Ropes.ToList()) atlas.RemoveRope(x.Id); }
-                const string All = "tie yes, onto the sled yes, from the sled yes, untie yes, coil up yes", None = "tie land, onto the sled -, from the sled land, untie land, coil up land";
-                Check("in somebody else's town the own animal in the own harness is tied and untied, everything else there asks the land", seen.SequenceEqual(new[] { "town owner: tie yes, onto the sled land, from the sled land, untie yes, coil up yes", "town owner with a sled of their own: " + All, "town friend: " + None, "town owner at the animal of a master: " + None, "open owner: " + All, "open owner with a sled of their own: " + All, "open friend: " + All, "open owner at the animal of a master: " + All }), $"{string.Join("; ", seen)}"); Clear();
+                const string All = "tie yes, onto the sled yes, from the sled yes, round it yes, untie yes, coil up yes", Half = "tie yes, onto the sled land, from the sled land, round it land, untie yes, coil up yes", None = "tie land, onto the sled -, from the sled land, round it -, untie land, coil up land"; const string Own = "owner with a sled of their own: ", Other = "owner at the animal of a master: ";
+                Check("in somebody else's town the own animal in the own harness is tied and untied, and everything else asks the land it stands on", seen.SequenceEqual(new[] { "town owner: " + Half, "town " + Own + All, "town friend: " + None, "town " + Other + None, "yard owner: " + Half, "yard " + Own + All, "yard friend: " + Half, "yard " + Other + Half, "open owner: " + All, "open " + Own + All, "open friend: " + All, "open " + Other + All }), $"{string.Join("; ", seen)}"); Clear();
             }
             beast.Die(EnumDespawnReason.Removed);
             // The same round a corner: from the knot to the hand it is not far, only the rope goes all the way round a wall.

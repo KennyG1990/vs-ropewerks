@@ -46,7 +46,7 @@ namespace RopeWerks
             if (atlas == null) return;
             net = api.Network.GetChannel("ropewerks");
             api.Event.MouseDown += Down;
-            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && Busy) { (pressed, cutting) = (false, default); return; } if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) { if (opens) { End = tapped; Send(RopeAct.OpenKnot); } else Hang(); } };
+            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && Busy) { (pressed, cutting) = (false, default); return; } if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) { Act(false); if (pressed) { pressed = false; Hang(); } } return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) { if (opens) { End = tapped; Send(RopeAct.OpenKnot); } else Hang(); } };
             api.Event.RegisterGameTickListener(Tick, 20);
             api.Event.LevelFinalize += () => hint = new RopeHint(capi);
         }
@@ -255,6 +255,7 @@ namespace RopeWerks
             if (!Act(ctrl, true)) e.Handled = false;
         }
 
+        bool Shift => capi.World.Player.Entity.Controls is { ShiftKey: true } or { Sneak: true };
         bool HandEmpty => capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty != false;
 
         /// <summary>Whether something behind the rope has a use for this click: an animal, any block for what is in the hand, and for an empty hand a block that one can right-click, a chest or a door.</summary>
@@ -284,6 +285,8 @@ namespace RopeWerks
             if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2)) { Send(RopeAct.UnclipHook); return true; }
             if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { if (goesOn && !HandEmpty && Behind()) return false; Send(RopeAct.TakeEnd); return true; }
             if (atlas.Climbing != null) return true;
+            // Everywhere else Shift and a click opens one knot. Going on to the animal, the same click could take its harness off.
+            if (End != 0 && At.Tie == RopeTie.Entity && Shift && HandEmpty && !RopeSystem.IsHarpoonRope(Aimed)) { capi.TriggerIngameError(this, "knot-animal", Lang.Get("ropewerks:knot-animal")); return true; }
             if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { (pulled, pressed, held, pullIn, opens, tapped) = (Aimed.Id, true, 0, 0, Opens, End); return true; }
             return Hang(RopeTraverse.Climb, goesOn);
         }
@@ -375,7 +378,7 @@ namespace RopeWerks
             else if (harpoon)
                 does = Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb");
             else
-                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L(HandEmpty ? "hint-loose" : "hint-loose-full") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : RopeSystem.OnWinch(Aimed) ? "hint-knot-winch" : CastsOff(capi.World.Player.Entity) ? "hint-knot-ring" : "hint-knot");
+                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L(HandEmpty ? "hint-loose" : "hint-loose-full") : At.Tie == RopeTie.Hand ? "" : At.Tie == RopeTie.Entity ? L("hint-knot-animal") : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : RopeSystem.OnWinch(Aimed) ? "hint-knot-winch" : CastsOff(capi.World.Player.Entity) ? "hint-knot-ring" : "hint-knot");
             if (atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
             return name + "\n" + does;
         }
