@@ -38,7 +38,7 @@ namespace RopeWerks
             if (n.Moves) { if (lines.TryGetValue(n.Id, out var s)) { (s.Line.Gone, s.Line.Speed) = (n.Gone, n.Speed); if (Math.Abs(s.Gone - n.Gone) > 3) s.Gone = n.Gone; } return; }
             var before = lines.TryGetValue(n.Id, out var old) ? old : null; if (n.Line == null) { lines.Remove(n.Id); Forget(before); Redraw(before?.Line); return; }
             // The rope is only made again when it hangs in another way.
-            var now = new Seen { Line = n.Line, Gone = before != null && Math.Abs(before.Gone - n.Line.Gone) < 3 ? before.Gone : n.Line.Gone }; if (before != null && before.Line.Flat.SequenceEqual(n.Line.Flat) && before.Line.Notch == n.Line.Notch) (now.Rope, now.There, now.Home) = (before.Rope, before.There, before.Home); else Forget(before); lines[n.Id] = now;
+            var now = new Seen { Line = n.Line, Gone = before != null && Math.Abs(before.Gone - n.Line.Gone) < 3 ? before.Gone : n.Line.Gone }; if (before != null && before.Line.Flat.SequenceEqual(n.Line.Flat) && before.Line.Notch == n.Line.Notch) (now.Rope, now.Skin, now.There, now.Home) = (before.Rope, before.Skin, before.There, before.Home); else Forget(before); lines[n.Id] = now;
             if (before == null || !before.Line.Flat.SequenceEqual(n.Line.Flat)) { Redraw(before?.Line); Redraw(n.Line); }
         }
         void Redraw(Cable l) { if (l != null) foreach (var s in l.Stands) capi.World.BlockAccessor.MarkBlockDirty(CableSystem.CellOf(s)); }
