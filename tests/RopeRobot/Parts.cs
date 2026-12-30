@@ -137,6 +137,9 @@ namespace RopeRobot
             double was = r.Length; atlas.SetRopeLength(r.Id, was + 3, r.Full); Run(3); was = r.Length; Crank(who, at, 4); double heavy = was - r.Length; atlas.RemoveBody(stone.Id); Run(.5); var light = Load(r.PointAt(0), "ropewerks:anchor-north"); atlas.TieRope(r.Id, false, TopOf(light)); Run(3); was = r.Length; Crank(who, at, 8);
             Check($"one crank lifts {light.Mass:0} kg and not the stone, and it is braked afterwards", Math.Abs(heavy) < .1 && was - r.Length > .5 && who.Told.Contains("ropewerks-winch-too-heavy") && W().Gear == 0, $"the stone {heavy:0.00} up, the other {was - r.Length:0.00} up in 8 s"); atlas.RemoveBody(light.Id); Run(1);
             Click(who, at, ctrl: true); Check("Ctrl and a click takes the whole coil off", W().Rope == null && Math.Abs(who.Rope - 30) < 1e-6, $"{who.Rope:0.0} blocks, told {who.Told.LastOrDefault()}");
+            // Somebody well below it takes the end while the drum lets go slowly.
+            Set("rock-granite", 8, 5, 0); var gate = Set("ropewerks:winch-south", 8, 6, 0); yield return .1; var below = new Guest(sapi, "gatekeeper", Coil("iron").Roll(20)); Stand(below, Mid(gate, x: 1.6, y: 0)); Click(below, gate); var chain = Is<WinchEntity>(gate).Rope; Click(below, gate); Run(.2); Stand(below, P(8, 2, 3).ToVec3d().Add(.5, 0, 0)); double shortly = chain.Length; Do(below, chain, RopeAct.TakeEnd); bool took1 = InHand(below) != null; Run(3);
+            Check("the end of a chain that is let out can be taken from below, and stays in the hand", took1 && InHand(below)?.Id == chain.Id && !below.Told.Contains("ropewerks-winch-slipped"), $"{shortly:0.0} out before, {chain.Length:0.0} after, end {chain.A.Tie}, told {string.Join(" ", below.Told)}");
         }
 
         // ------------------------------------------------------------ winch, by a shaft
