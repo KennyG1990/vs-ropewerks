@@ -1,0 +1,11 @@
+{
+  "type": "code",
+  "modid": "ropeold",
+  "name": "Rope Old World",
+  "version": "0.0.1",
+  "description": "Builds a small world with a version of RopeWerks that is out already, for the newer one to open. Never part of a release.",
+  "authors": ["Moshine"],
+  "side": "Server",
+  "requiredOnClient": false,
+  "dependencies": { "game": "1.22.8", "atlasphysics": "", "ropewerks": "" }
+}

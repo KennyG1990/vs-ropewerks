@@ -4,7 +4,8 @@ Usage: test.py            every part
        test.py --repeat 3 ring        --zip FILE: another build of the mod than the one in this folder
 The parts do not need each other. They are shared out over as many servers as the computer has room for at the moment (JOBS says how many), and never more than three:
 other work goes on here too. The robot steps the physics itself, so a busy computer makes a run longer but not wrong.
-'restart' stops the server half way and starts it again from the save. Nothing of the player's own game is touched."""
+'restart' stops the server half way and starts it again from the save. 'upgrade' does the same, but the world is built and saved by a version that is out already (--from v0.1.0-rc.9).
+Nothing of the player's own game is touched."""
 import argparse, ctypes, json, os, re, shutil, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -13,7 +14,7 @@ OURS = ("ropewerks", "atlasphysics", "roperobot", "ropes")
 
 
 # How long each takes about, to share them out evenly.
-TAKES = dict(ring=45, bridge=45, lash=14, winch=12, haul=16, snug=16, tie=8, shaft=14, cost=8, hook=5, cut=4, restart=45)
+TAKES = dict(ring=45, bridge=45, lash=14, winch=12, haul=16, snug=16, tie=8, shaft=14, cost=8, hook=5, cut=4, restart=45, upgrade=50)
 
 
 def port(taken=set(), lock=threading.Lock()):
@@ -84,15 +85,28 @@ def one(parts, zips, keep, screen=threading.Lock()):
     return good, bad
 
 
+def upgrade(zips, tag, keep, screen=threading.Lock()):
+    """The version before builds a world, and this one opens it."""
+    t0 = time.monotonic(); lines = []; old = build.before(tag); server = Server(old); g, b = judge("\n".join(l for l in server.run(["old"], 300).splitlines() if "[ropetest]" in l), lines.append)
+    for z in old: (server.data / "Mods" / z.name).unlink()
+    for z in zips: shutil.copyfile(z, server.data / "Mods" / z.name)
+    if not b: more = judge(server.run(["upgraded"], 300), lines.append); g += more[0]; b += more[1]
+    if b: lines.append("  the server's folder stays: " + server.data.relative_to(build.REPO).as_posix())
+    elif not keep: shutil.rmtree(server.data, ignore_errors=True)
+    with screen: print("\n".join([f"=== upgrade from {tag}, {time.monotonic() - t0:.0f} s", *lines]), flush=True)
+    return g, b
+
+
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("parts", nargs="*", default=[]); a.add_argument("--repeat", type=int, default=1); a.add_argument("--keep", action="store_true"); a.add_argument("--zip", type=Path); a = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument("parts", nargs="*", default=[]); a.add_argument("--repeat", type=int, default=1); a.add_argument("--keep", action="store_true"); a.add_argument("--zip", type=Path); a.add_argument("--from", dest="old", default="v0.1.0-rc.9"); a = a.parse_args()
     if unknown := set(a.parts) - TAKES.keys(): sys.exit(f"no such part: {', '.join(unknown)}. There are {', '.join(TAKES)}")
     zips = build.build(); jobs = room(); all_parts = sorted((a.parts or list(TAKES)) * a.repeat, key=lambda p: -TAKES[p]); shares = [[] for _ in range(min(jobs, len(all_parts)))]
     if a.zip: zips[1] = a.zip
+    ups = [p for p in all_parts if p == "upgrade"]; all_parts = [p for p in all_parts if p != "upgrade"]          # always by itself: another version runs there first
     for p in all_parts:                                  # the longest first, each to the server with the least to do. The same part twice needs a second world.
         if not (free := [s for s in shares if p not in s]): shares.append([]); free = shares[-1:]
         min(free, key=lambda s: sum(TAKES[q] for q in s)).append(p)
-    with ThreadPoolExecutor(jobs) as pool: said = list(pool.map(lambda s: one(s, zips, a.keep), [s for s in shares if s]))
+    with ThreadPoolExecutor(jobs) as pool: said = list(pool.map(lambda s: one(s, zips, a.keep), [s for s in shares if s])) + [upgrade(zips, a.old, a.keep) for _ in ups]
     good, bad = sum(g for g, _ in said), sum(b for _, b in said); print(f"{good} passed, {bad} failed, on {jobs} servers at a time"); sys.exit(1 if bad or not good else 0)
 
 
