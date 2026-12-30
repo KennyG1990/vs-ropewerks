@@ -44,7 +44,7 @@ A line runs on when nobody is near. What was in the box at the chute goes across
 
 **Land.** A post works with a box on somebody's land only when it stands on land of the same owner. Otherwise it says so.
 
-**Whose line it is.** A line belongs to whoever may use both of its wheels: what goes round comes from one end and belongs at the other. Only they take it down by hand, turn its screw, and over free land reach into its buckets or build a post beside it. On claimed land its owner decides who does that. The lever works for whoever may use the wheel it is on. With both wheels on free land a line is open to everybody, like a chest there.
+**Free land.** A line over free land is open to everybody, as everything there is in the game: its buckets, its saddles, and the screw and lever of a wheel that stands there. On claimed land its owner decides. Taking the line down by hand is the exception. Whoever does it gets all that hangs on it, so both wheels have to be theirs to use.
 
 **Locks.** A locked box works only with a post that the same player or the same group has reinforced. Otherwise a chute would open every lock. A chest that holds a share for every player lets nothing out and takes nothing in.
 
@@ -72,7 +72,7 @@ A ticked box was measured on a real server, with the number behind it.
 - [x] Nothing is lost or doubled: over a restart in the usual way, a line taken down, a full bag, a wheel that somebody breaks, two chutes at one box. (`cable`, `boxes`, `restart`)
 - [ ] A full box takes what fits and not one piece more. (`boxes`)
 - [ ] What boxes are due and owe goes through a save. (`boxes`)
-- [ ] A stranger gets no line from the wheel that stands on free land, no goods out of its buckets or with a post of their own, and none out of a locked box. (`cable`, `boxes`)
+- [ ] A stranger gets no line from the wheel that stands on free land, and no goods out of a locked box. (`cable`, `boxes`)
 - [ ] When somebody breaks the wheel on free land, the rope lies at the other one. What falls where nobody is lies there later. (`cable`, `boxes`)
 - [ ] A wall that was built while the lever held the line is seen before it starts. (`cable`)
 - [x] Ten lines with twenty buckets each take 0.026 ms a tick.
