@@ -55,7 +55,7 @@ namespace RopeHands
             harmony.Patch(AccessTools.Method("Vintagestory.Client.NoObf.SystemPlayerControl:SendServerPackets"), prefix: new HarmonyMethod(typeof(Hands), nameof(KeysReachThePlayer))); harmony.Patch(AccessTools.PropertyGetter(capi.Input.GetType(), "MouseGrabbed"), postfix: new HarmonyMethod(typeof(Hands), nameof(HoldsTheMouse)));
             api.ChatCommands.Create("hands").WithArgs(api.ChatCommands.Parsers.Word("part")).HandleWith(a =>
             {
-                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
+                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "busy" => Busy(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
             });
         }
         public override void Dispose() { harmony?.UnpatchAll("ropehands"); me = null; }
@@ -186,6 +186,17 @@ namespace RopeHands
             foreach (var w in Use(Drum, () => W().Gear < 0, "to let it down")) yield return w; for (int i = 0; i < 100 && r.Length < hung + 3; i++) yield return .1; foreach (var w in Use(Drum, () => W().Gear == 0, "to stop it")) yield return w; yield return 1; double low = r.Length; yield return 3;
             Check("a click lets it down, another one stops it, and it stays there", low > hung + 2.5 && Math.Abs(r.Length - low) < .05, $"{low - hung:0.0} blocks down, slipped {r.Length - low:0.00}"); foreach (var w in Walk(At(.75, H, 3.4), .15)) yield return w; Look(At(1.3, H - 3, .5)); foreach (var w in Shot("w3-let-down")) yield return w; foreach (var w in Walk(At(-1.9, H, .5))) yield return w;
             foreach (var w in Hold(Drum, () => r.Length < low - 2, 25)) yield return w; double high = r.Length; yield return 2; Check("holding the button winds it up again, and let go it stays", low - high > 1.5 && Math.Abs(r.Length - high) < .1, $"{low - high:0.0} blocks up, slipped {r.Length - high:0.00}");
+        }
+
+        // ------------------------------------------------------------ hands that are busy with something else
+
+        IEnumerable<double> Busy()
+        {
+            foreach (var w in Site(180, new Vec3d(1.2, 0, 3.5))) yield return w; Guid id = default; bool busy = false; Func<bool> says = () => busy; var touch = capi.ModLoader.GetModSystem<RopeTouch>(); touch.HandsFull += says;
+            foreach (var w in Server(() => { foreach (int z in new[] { -3, 3 }) Set("log-placed-oak-ud", 3, 3, 0, 1, z, z); Give(); id = Known.AddRope(((ItemCoil)Yard.Sapi.World.GetItem(new AssetLocation("ropewerks:coil-flax"))).Spec, RopeEnd.ToWorld(At(3.5, 2.04, -2.5), P(3, 1, -3)), RopeEnd.ToWorld(At(3.5, 2.04, 3.5), P(3, 1, 3)), 14, 14).Id; })) yield return w; yield return 2; foreach (var w in Take(5)) yield return w;
+            double Long() => Known.GetRope(id).Length; Vec3d Knot() => Seen.GetRope(id).PointAt(Seen.GetRope(id).Length - .05); IEnumerable<double> For(double s) { for (double t = 0; t < s; t += .05) { Look(Knot()); yield return .05; } } foreach (var w in For(.4)) yield return w; double first = Long(); Press(true); foreach (var w in For(1.2)) yield return w; double hauled = Long();
+            busy = true; foreach (var w in For(.4)) yield return w; double from = Long(); foreach (var w in For(1.2)) yield return w; double stays = Long(); busy = false; foreach (var w in For(1)) yield return w; double after = Long(); Press(false); yield return .3; busy = true; Press(true); foreach (var w in For(1)) yield return w; Press(false); double click = Long(); busy = false; yield return .3; Press(true); foreach (var w in For(1.2)) yield return w; Press(false); yield return .3; double again = Long(); touch.HandsFull -= says;
+            Check("whoever has a rope in their hands and takes the helm lets go of it, and no click takes a rope while the hands are busy", first - hauled > .1 && Math.Abs(stays - from) < .01 && Math.Abs(after - from) < .01 && Math.Abs(click - from) < .01 && click - again > .1, $"{first:0.00} long, hauled to {hauled:0.00}, busy {from:0.00} then {stays:0.00}, free again but not pressed anew {after:0.00}, pressed while busy {click:0.00}, pressed afterwards {again:0.00}");
         }
 
         // ------------------------------------------------------------ a drawbridge
