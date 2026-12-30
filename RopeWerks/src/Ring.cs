@@ -612,6 +612,7 @@ namespace RopeWerks
             if (load == null || load.Count == 0) return null;
             var tags = new Dictionary<string, string> { ["atlasLoose"] = "1", ["atlasSimple"] = "1" };
             var owners = CollectClaimOwners(api.World, atlas, load, null, actorUid);
+            // Other mods read this tag: everybody with a ring or a claim on the load when it came free, in no order.
             if (owners.Count > 0) tags["atlasClaimOwners"] = string.Join(",", owners);
             var at = load[0].ToVec3d().Add(0.5, 0.5, 0.5);
             var body = atlas.Assemble(isAnchor ? "anchor" : "weight", load, tags);
@@ -766,6 +767,7 @@ namespace RopeWerks
     public sealed class RingEntity : BlockEntity
     {
         IAtlasPhysicsApi atlas; readonly AtRest rest = new();
+        /// <summary>Who bolted it on. Null on cargo aboard that is somebody else's. Wreck &amp; Salvage reads this and the tag atlasClaimOwners: name, meaning and moment (set before the game says DidPlaceBlock) stay as they are.</summary>
         public string OwnerUid;
 
         public override void Initialize(ICoreAPI api)
