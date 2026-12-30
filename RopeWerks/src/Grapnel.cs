@@ -31,6 +31,7 @@ namespace RopeWerks
         /// <summary>How much of the pull has to press it into the edge.</summary>
         public const double Press = .15;
         public static bool Has(IRope r, bool endB) => r != null && HookOps.HasToken(r.Note, endB ? B : A);
+        /// <summary>Whether a grapnel holds one of its ends, or flies there. BridgeWerks asks this: name and meaning stay as they are.</summary>
         public static bool On(IRope r) => Has(r, false) || Has(r, true);
 
         /// <summary>What an edge bears before a fluke breaks out of it, in newtons.</summary>
@@ -152,7 +153,7 @@ namespace RopeWerks
         internal void ShakeGrapnel(IServerPlayer by, ItemSlot slot)
         {
             if (ItemCoil.RopeOf(slot?.Itemstack) is not { } id || Atlas?.GetRope(id) is not { } r || !InHandOf(r, by) || !Fluke.Has(r, false) || r.A.Tie == RopeTie.Loose) return;
-            if (sapi.World.AllOnlinePlayers.Any(p => p.Entity != null && Atlas.IsOnRope(p.Entity.EntityId) && Near(r, p.Entity.Pos.XYZ))) { Tell(by, "in-use"); return; } if (r.Tension > Pull) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
+            if (InUse(r)) { Tell(by, "in-use"); return; } if (r.Tension > Pull) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
             Free(r, false, 2.5); Sound("effect/swoosh", by.Entity.Pos.XYZ, 8);
         }
 
