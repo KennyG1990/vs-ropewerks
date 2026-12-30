@@ -14,7 +14,7 @@ OURS = ("ropewerks", "atlasphysics", "roperobot", "ropes")
 
 
 # How long each takes about, to share them out evenly.
-TAKES = dict(ring=45, bridge=45, lash=14, winch=12, haul=16, snug=16, tie=8, shaft=14, cost=8, hook=5, cut=4, cable=20, ropeway=10, boxes=20, grapnel=20, restart=45, upgrade=50)
+TAKES = dict(ring=45, bridge=45, lash=14, winch=12, haul=16, snug=16, tie=8, knot=8, shaft=14, cost=8, hook=5, cut=4, cable=20, ropeway=10, boxes=20, grapnel=20, restart=45, upgrade=50)
 
 
 def port(taken=set(), lock=threading.Lock()):

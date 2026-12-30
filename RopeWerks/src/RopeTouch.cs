@@ -15,7 +15,7 @@ namespace RopeWerks
         IAtlasPhysicsApi atlas;
         IClientNetworkChannel net;
         RopeHint hint;
-        float pullIn, held; bool pressed;
+        float pullIn, held; bool pressed, opens;
         Guid cutting; double cutAt; float cutFor;
         /// <summary>How long a knife needs for one strand, and a chisel for a chain.</summary>
         const float Knife = .7f, Chisel = 2.2f;
@@ -46,7 +46,7 @@ namespace RopeWerks
             if (atlas == null) return;
             net = api.Network.GetChannel("ropewerks");
             api.Event.MouseDown += Down;
-            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && Busy) { (pressed, cutting) = (false, default); return; } if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) Hang(); };
+            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && Busy) { (pressed, cutting) = (false, default); return; } if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) { if (opens) Send(RopeAct.OpenKnot); else Hang(); } };
             api.Event.RegisterGameTickListener(Tick, 20);
             api.Event.LevelFinalize += () => hint = new RopeHint(capi);
         }
@@ -263,9 +263,12 @@ namespace RopeWerks
             if (End != 0 && HookOps.CanOneClickUnclip(atlas, Aimed, End == 2)) { Send(RopeAct.UnclipHook); return; }
             if (End != 0 && At.Tie == RopeTie.Loose && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { Send(RopeAct.TakeEnd); return; }
             if (atlas.Climbing != null) return;
-            if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { (pulled, pressed, held, pullIn) = (Aimed.Id, true, 0, 0); return; }
+            if (End != 0 && At.Tie is RopeTie.World or RopeTie.Body && Aimed.Spec.Grip != RopeGrip.Ladder && !RopeSystem.IsHarpoonRope(Aimed)) { (pulled, pressed, held, pullIn, opens) = (Aimed.Id, true, 0, 0, Opens); return; }
             Hang(RopeTraverse.Climb);
         }
+
+        /// <summary>Whether a short click opens the knot in the crosshair: with Shift and an empty hand. A stay and the rope of a winch have none that opens by itself.</summary>
+        bool Opens => capi.World.Player.Entity.Controls is { ShiftKey: true } or { Sneak: true } && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Empty == true && !Aimed.Spec.Straight && !RopeSystem.OnWinch(Aimed);
 
         void Hang(RopeTraverse mode = RopeTraverse.Climb)
         {
@@ -348,7 +351,7 @@ namespace RopeWerks
             else if (harpoon)
                 does = Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb");
             else
-                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : "hint-knot");
+                does = End == 0 ? (Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "" : L("hint-climb")) : foreignLadder ? L("hint-climb") : ladder ? L("hint-ladder-end") : At.Tie == RopeTie.Loose ? L("hint-loose") : At.Tie == RopeTie.Hand ? "" : L(Aimed.Spec.Straight || Aimed.Spec.Grip == RopeGrip.None ? "hint-stay" : RopeSystem.OnWinch(Aimed) ? "hint-knot-winch" : "hint-knot");
             if (atlas.Climbing == null && RopeSystem.Cuts(capi.World.Player, Aimed)) does += (does == "" ? "" : "   ") + L("hint-cut");
             return name + "\n" + does;
         }
