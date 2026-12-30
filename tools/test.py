@@ -124,7 +124,7 @@ def switch(zips, keep, screen=threading.Lock()):
 
 
 def main():
-    a = argparse.ArgumentParser(); a.add_argument("parts", nargs="*", default=[]); a.add_argument("--repeat", type=int, default=1); a.add_argument("--keep", action="store_true"); a.add_argument("--zip", type=Path); a.add_argument("--from", dest="old", default="v0.1.0-rc.10"); a = a.parse_args()
+    a = argparse.ArgumentParser(); a.add_argument("parts", nargs="*", default=[]); a.add_argument("--repeat", type=int, default=1); a.add_argument("--keep", action="store_true"); a.add_argument("--zip", type=Path); a.add_argument("--from", dest="old", default="v0.1.0-rc.11"); a = a.parse_args()
     if unknown := set(a.parts) - TAKES.keys(): sys.exit(f"no such part: {', '.join(unknown)}. There are {', '.join(TAKES)}")
     zips = build.build(); jobs = room(); all_parts = sorted((a.parts or list(TAKES)) * a.repeat, key=lambda p: -TAKES[p]); shares = [[] for _ in range(min(jobs, len(all_parts)))]
     if a.zip: zips[1] = a.zip
