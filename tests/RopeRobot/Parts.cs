@@ -165,7 +165,21 @@ namespace RopeRobot
                 double end = r.Tension, was = r.Length; for (int i = 0; i < 6; i++) { Do(who, r, RopeAct.LetOut, true); Run(.1); } double let = r.Length - was; double hard = 0; var trace = new StringBuilder(); void See() { hard = Math.Max(hard, r.Tension); trace.Append(FormattableString.Invariant($" {r.Length:0.000}/{r.Tension:0}/{r.Running:0.00}")); } for (int i = 0; i < 70; i++) { Do(who, r, RopeAct.HaulIn, true); Run(.1, See); } Run(1, See); if (Environment.GetEnvironmentVariable("ROPE_TRACE") == "1") Log("trace" + trace); double held = r.Tension; atlas.RopeBroke -= Snap;
                 Check($"{of}, tied over a wall, is drawn in no harder than two hands do it, and can be let out at once and hauled tight again", snapped == 0 && end < 400 && let > .3 && held < RopeSystem.Untie, $"{most:0} N at most, {end:0} N at the end, {let:0.00} let out, then hauled tight: {hard:0} N at most and {held:0} N afterwards, {snapped} snapped, told {who.Told.LastOrDefault()}"); Clear(); Tidy(); yield return .05;
             }
-            foreach (double w in Tall()) yield return w;
+            foreach (double w in Tall()) yield return w; foreach (double w in Short()) yield return w;
+        }
+
+        /// <summary>A chain gives hardly at all: a hand's width taken in on three blocks is more than it bears. Between two places on one raft nothing comes nearer, so it stops at what hands can do.</summary>
+        IEnumerable<double> Short()
+        {
+            var said = new List<string>(); bool good = true; int snapped = 0; void Snap(IRope x, IRope y) => snapped++; atlas.RopeBroke += Snap;
+            for (int far = 1; far <= 4; far++)
+            {
+                var raft = Raft(0, 3, (0, 1, -2, "game:rock-granite"), (0, 1, -2 + far, "game:rock-granite")); Run(2); var who = new Guest(sapi, "sailor" + far); RopeEnd On(int z) => RopeEnd.ToBody(raft.Id, new Vec3d(.5, 2, z + .5), new BlockPos(0, 1, z, 0));
+                var chain = atlas.AddRope(Coil("iron").Spec, On(-2), On(-2 + far), far + .15, far + 3); Run(1); Stand(who, raft.LocalToWorld(new Vec3d(1.5, 1, -1.5 + far))); double hard = 0; for (int i = 0; i < 30; i++) { Do(who, chain, RopeAct.HaulIn, true); Run(.1, () => hard = Math.Max(hard, chain.Tension)); }
+                double tight = chain.Length; for (int i = 0; i < 4; i++) { Do(who, chain, RopeAct.LetOut, true); Run(.1); } double let = chain.Length - tight; Do(who, chain, RopeAct.CoilUp, true); bool coiled = atlas.GetRope(chain.Id) == null && Math.Abs(who.Rope - far - 3) < 1e-6;
+                good &= tight < far + .1 && hard < RopeSystem.Untie && let > .1 && coiled; said.Add(FormattableString.Invariant($"{far}: {tight:0.00} long, {hard:0} N, {let:0.00} let out, coiled up {coiled}")); Clear(); yield return .05;
+            }
+            atlas.RopeBroke -= Snap; Check("a short chain between two places on a raft is hauled as tight as hands can, let out again and coiled up", good && snapped == 0, $"{string.Join("; ", said)}, {snapped} snapped");
         }
 
         /// <summary>The top of a tall chain carries the chain as well as the hands. They let go of it all the same.</summary>
