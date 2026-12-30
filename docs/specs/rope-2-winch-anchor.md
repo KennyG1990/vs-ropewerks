@@ -3,7 +3,7 @@ id: ROPE-2
 title: A winch and a real anchor: a drum that runs out and winds in, a chain, and a weight
 ---
 
-Requested on 2026-12-25: "you can wrap or wind up a rope or a chain around like a spool and have that spool be able to like unspool. So if it's spooled up and I grab one end of the rope and I start running, it will unspool [...] this will give a natural mechanism to make an anchor. So the anchor is not something that is just one block, it's a combination of systems. You have a heavy block, you have a medium in between, either a rope or a chain, and a spool."
+Goal: a rope or a chain winds up on a spool and unspools from it; somebody who takes one end of a spooled rope and runs pays it out. That gives a natural anchor: not a single block but a combination of parts, a heavy block, a rope or a chain in between, and a spool.
 
 ## Today
 The anchor behind the capstan is a trick: it finds the ground under the ship and holds her at a fixed point with an invisible line. No weight falls, no chain runs out. Ropes are real (KennyG1990/vs-atlas-core#46), and a rope already knows how much of it is out and how much is left at its knot. A spool is a knot that keeps the rest and turns.
