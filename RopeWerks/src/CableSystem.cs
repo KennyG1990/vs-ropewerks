@@ -138,7 +138,7 @@ namespace RopeWerks
                 }
             }
             // A post in a chunk that is away has not gone, nor one where nobody looked.
-            foreach (var o in old) if (!r.Posts.Contains(o) && (ba.GetChunkAtBlockPos(o.Pos) == null || only != null && ba.GetBlock(o.Pos) is BlockCablePost)) { o.At = line.Nearest(Reach(o.Pos), out _); r.Posts.Add(o); } FindBoxes(r);
+            foreach (var o in old) if (!r.Posts.Contains(o) && (ba.GetChunkAtBlockPos(o.Pos) == null || only != null && ba.GetBlock(o.Pos) is BlockCablePost)) { if (only == null) o.At = line.Nearest(Reach(o.Pos), out _); r.Posts.Add(o); } FindBoxes(r);
         }
 
         void FindBoxes(Run r) { foreach (var p in r.Posts) if (sapi.World.BlockAccessor.GetChunkAtBlockPos(p.Pos) != null) { p.Box = CableBoxes.Find(sapi.World, p.Pos, r.Line, p.At, p.Box, out _); boxes.Know(p.Box); } }
@@ -246,7 +246,8 @@ namespace RopeWerks
 
         Vec3d Touches(Run r)
         {
-            if (r.Blocked.Count == 0) return null; foreach (var b in r.Line.Buckets) { double u = r.Line.Now(b); foreach (var (from, to) in r.Blocked) if (u >= from - .3 && u <= to + .3) { bool leaves = r.Line.Gear > 0 ? u > to : u < from; if (!leaves) return r.Line.Place(u, out _); } } return null;
+            // What is in the way begins somewhere between two places that were looked at.
+            const double Near = Each + .3; if (r.Blocked.Count == 0) return null; foreach (var b in r.Line.Buckets) { double u = r.Line.Now(b); foreach (var (from, to) in r.Blocked) if (u >= from - Near && u <= to + Near) { bool leaves = r.Line.Gear > 0 ? u > to : u < from; if (!leaves) return r.Line.Place(u, out _); } } return null;
         }
 
         // ------------------------------------------------------------ goods
