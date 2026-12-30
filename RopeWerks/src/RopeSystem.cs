@@ -280,7 +280,7 @@ namespace RopeWerks
                     if (hc > 0) HookOps.GiveHooks(sapi.World, Atlas, by, hc, at); GiveGrapnel(rope, by, at);
                     Atlas.RemoveRope(id);
                 }
-                else { Atlas.TieRope(id, true, end); if (lashed) Atlas.SetRopeLength(id, length, rope.Full); else DrawIn(id, length); }
+                else { Knot(rope, by, at); Atlas.TieRope(id, true, end); if (lashed) Atlas.SetRopeLength(id, length, rope.Full); else DrawIn(id, length); }
                 slot.Itemstack = null; slot.MarkDirty();
                 Sound(hookedClip ? "effect/latch" : "effect/ropestretch", at);
                 return;
@@ -432,7 +432,7 @@ namespace RopeWerks
                 double length = Math.Max(.8, Math.Min(rope.Full, far * 1.003 + .05));
                 if (rope.Tension > 60) length = Math.Max(length, rope.Length);
                 end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, !onWinch) ? SplicedEfficiency : KnottedEfficiency;
-                Atlas.TieRope(id, !onWinch, end);
+                if (!onWinch) Knot(rope, by, at); Atlas.TieRope(id, !onWinch, end);
                 DrawIn(id, length);
                 slot.Itemstack = null; slot.MarkDirty();
                 Sound("effect/ropestretch", at);
@@ -626,7 +626,7 @@ namespace RopeWerks
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
                 double len = Math.Max(.5, Math.Min(r.Full, far * 1.003 + .02));
                 if (r.Tension > 60) len = Math.Max(len, r.Length);
-                LetBe(id); Atlas.TieRope(id, true, RopeEnd.ToCloth(cloth.Id, corner));
+                LetBe(id); Knot(r, by, cAt); Atlas.TieRope(id, true, RopeEnd.ToCloth(cloth.Id, corner));
                 Atlas.SetRopeLength(id, len, r.Full);
                 slotC.Itemstack = null; slotC.MarkDirty();
                 Sound("effect/ropestretch", cAt);
@@ -651,7 +651,7 @@ namespace RopeWerks
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
                 double len = Math.Max(.5, Math.Min(r.Full, far * 1.003 + .02));
                 if (r.Tension > 60) len = Math.Max(len, r.Length);
-                LetBe(id); Atlas.TieRope(id, true, RopeEnd.ToHook(tid, m.TargetEndB));
+                LetBe(id); Knot(r, by, hAt); Atlas.TieRope(id, true, RopeEnd.ToHook(tid, m.TargetEndB));
                 Atlas.SetRopeLength(id, len, r.Full);
                 slotH.Itemstack = null; slotH.MarkDirty();
                 Sound("effect/latch", hAt);
