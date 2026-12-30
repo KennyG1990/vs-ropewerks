@@ -1,0 +1,155 @@
+[
+ {
+  "ingredientPattern": "PPP,NAN,PHP",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "P": {
+    "type": "item",
+    "code": "game:plank-*",
+    "quantity": 2
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*"
+   },
+   "A": {
+    "type": "block",
+    "code": "game:woodenaxle-ud"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "cablewheel",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "PPP,NHN,_L_",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "P": {
+    "type": "item",
+    "code": "game:plank-*"
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*"
+   },
+   "L": {
+    "type": "block",
+    "code": "game:log-placed-*-ud"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "cablesaddle",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "P_P,PNP,_H_",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "P": {
+    "type": "item",
+    "code": "game:plank-*"
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "cablepost-fill-north",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "RN,SH,S_",
+  "width": 2,
+  "height": 3,
+  "ingredients": {
+   "R": {
+    "type": "item",
+    "code": "game:rod-iron"
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*"
+   },
+   "S": {
+    "type": "item",
+    "code": "game:stick"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "block",
+   "code": "cablepost-tip-north",
+   "quantity": 1
+  }
+ },
+ {
+  "ingredientPattern": "NHN,P_P,PPP",
+  "width": 3,
+  "height": 3,
+  "ingredients": {
+   "P": {
+    "type": "item",
+    "code": "game:plank-*"
+   },
+   "N": {
+    "type": "item",
+    "code": "game:metalnailsandstrips-*"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 4
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "cablebucket",
+   "quantity": 1
+  }
+ }
+]

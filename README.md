@@ -20,6 +20,7 @@ In most games a rope is a picture of a rope. You click it, and you are at the to
 - **Rope ladders** that you roll up and take with you.
 - **Tie cargo down.** Knot a rope to one rail of a ship or a sled and to the other, and it goes up and over whatever stands between them.
 - **Throw a line.** Aim, let go, and the coil flies as far as it can.
+- **Cableways.** Ore down the mountain, coal up it, bucket after bucket, over as many pylons as your valley needs.
 - **Lift things.** Slings of two, four, as many ropes as you like, and the load is shared among them the way it really is.
 - **A rigging manual in the game** that a crane crew would recognise. The sums in it are the sums of the trade. Learn it here, and it is true outside.
 
@@ -132,6 +133,21 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | `Ctrl` and right-click | Take the coil off |
 
 The lever on the winch shows what it is doing: back is reeling in, upright is locked, forward is releasing. Locked, it holds six tons. When a load has come to its stop, the winch locks by itself before the mill tears anything.
+
+### The cableway
+
+Two wheels, an endless rope, and buckets that go round all day. Ore comes down the mountain while you do something else.
+
+| | |
+|---|---|
+| **Lay it** | Coil in hand: right-click the first **cable wheel**, every **saddle** on the way, then the second wheel. It takes twice the way in rope, and before the last click it tells you how much and how deep it will hang |
+| **Turn it** | A shaft from above or below either wheel. One turn is five blocks of rope. When more weight goes down than comes up, it needs no mill at all and drives the shaft instead |
+| **Buckets** | Right-click the rope with one to hang it there. With goods in your hand a click puts them in, with an empty hand it takes them out, `Shift` takes the bucket off |
+| **Fill and empty** | A **chute** fills every bucket that goes past from the box behind it. A **tipping post** empties each into the box below the rope |
+| **The lever** | Right-click a wheel: run or hold. `Shift`: run the other way. `Ctrl`: take the whole line down, rope, buckets and all |
+| **The screw** | On top of a wheel, five notches. Tighter hangs less deep and slips less, and has less left before it breaks |
+
+It stops when a bucket would hit something, and the wheel says where. Nobody has to stay near it.
 
 ### What it bears
 
