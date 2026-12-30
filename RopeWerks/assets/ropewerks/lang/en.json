@@ -106,6 +106,7 @@
 	"help-throw": "Hold, then let go: throw it (sneak when a block is in the way)",
 	"help-hang": "Hang it here, it unrolls downwards",
 	"tie-first": "Tie one end to a block first. Then you can throw the rest.",
+	"animal-not-yours": "Somebody else put the harness on this animal. Only they and their group can hitch it up.",
 	"animal-not-harnessed": "Put a leather harness on this animal before tying a trace to it.",
 	"cannot-tie": "There is nothing here to tie a rope to.",
 	"too-short": "Too short: {0} blocks of rope, and it would take {1}.",

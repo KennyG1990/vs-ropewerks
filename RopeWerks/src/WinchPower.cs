@@ -28,6 +28,8 @@ namespace RopeWerks
         double speed => Math.Abs((Network?.Speed ?? 0) * GearedRatio);
         /// <summary>Is there a shaft at all, and how many turns a minute it makes.</summary>
         public bool Joined => Network != null;
+        /// <summary>Whether anything drives the shaft. It may stand still all the same, because the load is too much for it.</summary>
+        public bool Driven => Math.Abs(Network?.NetworkTorque ?? 0) > .001f;
         public double Turns => speed * Turning * 60 / GameMath.TWOPI;
         /// <summary>How fast rope comes in at that, in blocks a second.</summary>
         public double Reels => speed * Turning * Drum;

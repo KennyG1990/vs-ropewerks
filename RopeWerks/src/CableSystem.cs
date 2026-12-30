@@ -166,8 +166,11 @@ namespace RopeWerks
             }
             // Where nobody is, what falls would be lost: there it parts when somebody comes.
             if ((line.Gear != 0 || r.Dirty) && line.Most(out int weak) > line.Breaks && line.Stands.Any(s => Stands(sapi.World.BlockAccessor, CellOf(s)) != null)) { Part(line, weak); return; } if (line.Gear != 0) Look(r);
-            // Of two shafts the one that turns. While it does it stays the one, or two mills would take the line from each other for ever.
-            var a = Shaft(line, 0); var b = Shaft(line, line.Stands.Length - 1); var (mine, other) = line.DrivenAtScrew ? (b, a) : (a, b); var shaft = mine is { Joined: true } && (mine.Runs >= .02 || other is not { Joined: true } || other.Runs < .02) ? mine : other is { Joined: true } ? other : null; bool near = a != null && b != null; if (shaft != null && line.DrivenAtScrew != (shaft == b)) { line.DrivenAtScrew = shaft == b; changed = true; }
+            // Of two shafts the one that turns. While it does it stays the one, or two mills would take the line from each other for ever. When its wheel slips and the other would not, the other takes over.
+            // While the wheel that turns the line is in land that is not loaded, an idle shaft at the near one does not stop it.
+            var a = Shaft(line, 0); var b = Shaft(line, line.Stands.Length - 1); var (mine, other) = line.DrivenAtScrew ? (b, a) : (a, b); bool turns = other is { Joined: true } && other.Runs >= .02; var shaft = mine is { Joined: true } && (!turns || mine.Runs >= .02 && !(line.Stuck == "slips" && Grips(!line.DrivenAtScrew))) ? mine : other is { Joined: true } && (turns || mine != null) ? other : null;
+            bool Grips(bool atScrew) { bool was = line.DrivenAtScrew; line.DrivenAtScrew = atScrew; bool holds = line.Needs(line.Gear) <= line.Holds(line.Gear); line.DrivenAtScrew = was; return holds; }
+            bool near = a != null && b != null; if (shaft != null && line.DrivenAtScrew != (shaft == b)) { line.DrivenAtScrew = shaft == b; changed = true; }
             foreach (var idle in new[] { a, b }) if (idle != null && idle != shaft) idle.Pull = 0;
             if (line.Gear == 0) { line.Speed = 0; if (shaft != null) shaft.Pull = 0; }
             else if (Touches(r) is { } at) { line.Speed = 0; stuck = $"ground {at.X:0} {at.Y:0} {at.Z:0}"; if (shaft != null) shaft.Pull = line.Holds(line.Gear) * .9; }
