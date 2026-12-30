@@ -24,6 +24,8 @@ namespace RopeWerks
     public static class Fluke
     {
         public const string A = "grapnelA", B = "grapnelB";
+        /// <summary>Thrown in creative mode, where none is used up. Then none comes back either, whoever hauls it in.</summary>
+        public const string Free = "grapnelfree";
         /// <summary>How far below an edge the flukes still reach it, and how far the shank is from tip to eye.</summary>
         public const double Long = .55, Shank = .45, Side = .28;
         /// <summary>How much of the pull has to press it into the edge.</summary>
@@ -107,13 +109,20 @@ namespace RopeWerks
         /// <summary>The grapnel of a rope that is rolled up or gone comes into the hand, or falls where it was.</summary>
         internal void GiveGrapnel(IRope r, IServerPlayer to, Vec3d at)
         {
-            if (!Fluke.On(r) || sapi.World.GetItem(new AssetLocation("ropewerks:grapnel")) is not { } kind) return; var s = new ItemStack(kind); r.Note = HookOps.RemoveToken(HookOps.RemoveToken(r.Note, Fluke.A), Fluke.B); thrown.Remove(r.Id); if (to?.WorldData.CurrentGameMode == EnumGameMode.Creative && ItemGrapnel.In(to)) return;          // there none was used up
+            if (!Fluke.On(r) || sapi.World.GetItem(new AssetLocation("ropewerks:grapnel")) is not { } kind) return; var s = new ItemStack(kind); bool free = HookOps.HasToken(r.Note, Fluke.Free); r.Note = HookOps.RemoveToken(HookOps.RemoveToken(HookOps.RemoveToken(r.Note, Fluke.A), Fluke.B), Fluke.Free); thrown.Remove(r.Id); if (free) return;
             if (to?.InventoryManager.OffhandHotbarSlot is { Empty: true } hand) { hand.Itemstack = s; hand.MarkDirty(); return; }
             to?.InventoryManager.TryGiveItemstack(s, true); if (s.StackSize > 0) sapi.World.SpawnItemEntity(s, at);
         }
 
         /// <summary>Whoever ties the end with the grapnel by hand makes a knot of it, and has the grapnel over. A knot holds whichever way it is pulled.</summary>
         void Knot(IRope r, IServerPlayer by, Vec3d at) { if (Fluke.Has(r, true)) GiveGrapnel(r, by, at); }
+
+        /// <summary>The grapnel is out there now and no longer in the other hand. In creative mode it is in both places, and the rope remembers that.</summary>
+        static void UseUp(IRope r, IServerPlayer by)
+        {
+            if (by.WorldData.CurrentGameMode == EnumGameMode.Creative) { r.Note = HookOps.AddToken(r.Note, Fluke.Free); return; }
+            by.InventoryManager.OffhandHotbarSlot.TakeOut(1); by.InventoryManager.OffhandHotbarSlot.MarkDirty();
+        }
 
         /// <summary>Throws the grapnel from the other hand with the coil behind it. The other end of the rope stays in the hand.</summary>
         internal void ThrowGrapnel(IServerPlayer by, ItemSlot slot, double how)
@@ -123,7 +132,7 @@ namespace RopeWerks
             if (Atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.InHand(by.Entity.EntityId), RopeEnd.Loose(), .8, full, new[] { hand, hand.AddCopy(look.X * .8, look.Y * .8, look.Z * .8) }) is not { } r) return;
             if (spliced) r.Note = HookOps.AddToken(HookOps.AddToken(r.Note, HookOps.SpliceAToken), HookOps.SpliceBToken); r.Note = HookOps.AddToken(r.Note, Fluke.B);
             Atlas.SetRopeLength(r.Id, length, full); var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d(); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3;
-            slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { by.InventoryManager.OffhandHotbarSlot.TakeOut(1); by.InventoryManager.OffhandHotbarSlot.MarkDirty(); } Sound("effect/swoosh", stand.XYZ);
+            slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); UseUp(r, by); Sound("effect/swoosh", stand.XYZ);
         }
 
         /// <summary>Hand over hand, as long as the button is held. Loose rope comes in quickly. When the grapnel itself is there, coil and grapnel are in the hands again.</summary>
