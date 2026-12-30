@@ -86,7 +86,7 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 | File | What it is |
 |---|---|
 | [Atlas Core 0.3.0-rc.11](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.11) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.10](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.10) | This mod |
+| [RopeWerks 0.1.0-rc.11](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.11) | This mod |
 | [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
@@ -185,7 +185,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.10/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.11/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
 
 ## Licence
 
