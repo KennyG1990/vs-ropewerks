@@ -63,10 +63,13 @@ namespace RopeWerks
 
         /// <summary>A straight piece of the loop, or half a turn round a wheel.</summary>
         public sealed class Piece { public double Start, Length; public Vec3d A, B, Round; public bool Back; public int Span; }
-        List<Piece> pieces; Vec3d[] stands;
+        List<Piece> pieces; Vec3d[] stands; double loop, there, home; bool weighed;
+
+        /// <summary>Buckets have gone from one side to the other, or something was put in or taken out: what a block of either side weighs is worked out again when somebody asks.</summary>
+        public void Weigh() => weighed = false;
 
         public Vec3d[] Stands { get { if (stands == null) { stands = new Vec3d[Flat.Length / 3]; for (int i = 0; i < stands.Length; i++) stands[i] = new Vec3d(Flat[3 * i], Flat[3 * i + 1], Flat[3 * i + 2]); } return stands; } }
-        public void SetStands(IEnumerable<Vec3d> all) { Flat = all.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray(); stands = null; pieces = null; }
+        public void SetStands(IEnumerable<Vec3d> all) { Flat = all.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray(); stands = null; pieces = null; weighed = false; }
 
         /// <summary>To the right of the line at a stand, level. At a bend it lies halfway between the two directions.</summary>
         public Vec3d Right(int i)
@@ -85,11 +88,11 @@ namespace RopeWerks
                 for (int i = 0; i < n; i++) { var a = On(i, false); var b = On(i + 1, false); Add(new Piece { A = a, B = b, Length = a.DistanceTo(b), Span = i }); }
                 Add(new Piece { A = On(n, false), B = On(n, true), Round = s[n], Length = Math.PI * Radius, Span = n });
                 for (int i = n; i > 0; i--) { var a = On(i, true); var b = On(i - 1, true); Add(new Piece { A = a, B = b, Length = a.DistanceTo(b), Back = true, Span = i - 1 }); }
-                Add(new Piece { A = On(0, true), B = On(0, false), Round = s[0], Length = Math.PI * Radius, Back = true, Span = 0 }); return pieces = all;
+                Add(new Piece { A = On(0, true), B = On(0, false), Round = s[0], Length = Math.PI * Radius, Back = true, Span = 0 }); loop = at; return pieces = all;
             }
         }
 
-        public double Loop { get { var p = Pieces; return p.Count == 0 ? 0 : p[^1].Start + p[^1].Length; } }
+        public double Loop => Pieces.Count == 0 ? 0 : loop;
         public double Around(double u) { double l = Loop; return l <= 0 ? 0 : ((u % l) + l) % l; }
         /// <summary>Where on the loop a bucket is now.</summary>
         public double Now(CableBucket b) => Around(b.At + Gone);
@@ -102,8 +105,8 @@ namespace RopeWerks
         /// <summary>What a block of the way there or of the way back weighs, rope and buckets together, in newtons. Buckets count as if they were spread evenly over their side.</summary>
         public double Weight(bool back)
         {
-            double length = 0, kg = 0; foreach (var p in Pieces) if (p.Back == back && p.Round == null) length += p.Length; if (length <= 0) return KgPerBlock * G;
-            foreach (var b in Buckets) if (On(Now(b)).Back == back) kg += Empty + b.Kg; return (KgPerBlock + kg / length) * G;
+            if (weighed) return back ? home : there; double l1 = 0, l2 = 0, kg1 = 0, kg2 = 0; foreach (var p in Pieces) if (p.Round == null) { if (p.Back) l2 += p.Length; else l1 += p.Length; }
+            foreach (var b in Buckets) if (On(Now(b)).Back) kg2 += Empty + b.Kg; else kg1 += Empty + b.Kg; there = (KgPerBlock + kg1 / Math.Max(.1, l1)) * G; home = (KgPerBlock + kg2 / Math.Max(.1, l2)) * G; weighed = true; return back ? home : there;
         }
         public Piece On(double u) { var all = Pieces; int lo = 0, hi = all.Count - 1; while (lo < hi) { int mid = (lo + hi + 1) / 2; if (all[mid].Start <= u) lo = mid; else hi = mid - 1; } return all[lo]; }
 

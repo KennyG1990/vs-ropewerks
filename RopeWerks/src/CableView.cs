@@ -86,7 +86,7 @@ namespace RopeWerks
             {
                 var l = s.Line; s.Gone += l.Speed * dt; l.Gone += l.Speed * dt; s.Gone += (l.Gone - s.Gone) * Math.Min(1, dt * 2); var stands = l.Stands; if (stands.All(p => p.DistanceTo(cam) > far) && l.On(l.Nearest(cam, out double away)) != null && away > far) continue;
                 // Full buckets that change sides pull one rope down and let the other up.
-                double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && (Math.Abs(w1 / s.There - 1) > .03 || Math.Abs(w2 / s.Home - 1) > .03)) Forget(s);
+                l.Weigh(); double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && (Math.Abs(w1 / s.There - 1) > .03 || Math.Abs(w2 / s.Home - 1) > .03)) Forget(s);
                 if (s.Rope == null) { s.Rope = new(); (s.There, s.Home) = (w1, w2); var name = new AssetLocation(l.Texture); var tex = capi.BlockTextureAtlas[name]; if (tex != null || capi.BlockTextureAtlas.GetOrInsertTexture(name, out _, out tex)) foreach (var p in l.Pieces) s.Rope.Add(Tube(l, p, p.Back ? w2 : w1, tex)); }
                 void Draw(MeshRef mesh, Vec3d at, double x, double y, double z, float turn, int atlas)
                 {
