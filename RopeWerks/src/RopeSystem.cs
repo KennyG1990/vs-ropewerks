@@ -233,7 +233,7 @@ namespace RopeWerks
                 // Its rope was coiled up or torn from the hand a moment ago: there is nothing left here to tie.
                 if (Atlas.GetRope(id) is not { } rope || !InHandOf(rope, by)) { Forget(by, id); return; }
                 bool onWinch = OnWinch(rope);
-                if (!MayTeam(by, onWinch ? rope.B : rope.A, end)) return;
+                if (!MayTeam(by, rope, end)) return;
                 if (reevePulley)
                 {
                     double farPulley = PathLength(rope, at, onWinch);
@@ -449,10 +449,31 @@ namespace RopeWerks
             return by != null ? sapi.World.Claims.TryAccess(by, land, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(land) is not { Length: > 0 };
         }
 
-        /// <summary>Whether somebody may have the end of a rope in the hand whose other end is there. An animal follows whoever has its lead, and pulls what that is tied to next.</summary>
-        bool MayLead(IServerPlayer by, RopeEnd e)
+        /// <summary>Whether a rope may get one more end or one more bend there, for everything that it is joined to already.</summary>
+        bool MayTeam(IServerPlayer by, IRope r, RopeEnd end) => Together(r).All(e => MayTeam(by, e, end));
+
+        /// <summary>Whether somebody may have an end of this rope in the hand. An animal follows whoever has its lead, and pulls what that is tied to next.</summary>
+        bool MayLead(IServerPlayer by, IRope r)
         {
-            if (e.Tie != RopeTie.Entity || sapi.World.GetEntityById(e.EntityId) is not { } animal || MayHitch(by, animal)) return true; Tell(by, "animal-not-yours"); return false;
+            foreach (var e in Together(r)) if (e.Tie == RopeTie.Entity && sapi.World.GetEntityById(e.EntityId) is { } animal && !MayHitch(by, animal)) { Tell(by, "animal-not-yours"); return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// Everything a rope is joined to: both of its ends and what it runs round, and the same of every rope that hangs on it by a hook or that it hangs on.
+        /// An animal pulls all of that together, so who asks only about the other end is told nothing about an animal behind a hook.
+        /// </summary>
+        List<RopeEnd> Together(IRope r)
+        {
+            var all = new List<RopeEnd>(); var seen = new HashSet<Guid>(); var next = new Stack<IRope>(); next.Push(r);
+            while (next.Count > 0)
+            {
+                if (next.Pop() is not { } rope || !seen.Add(rope.Id)) continue;
+                all.Add(rope.A); all.Add(rope.B); if (rope.Guides != null) foreach (var way in rope.Guides) all.Add(way.At);
+                if (rope.A.Tie == RopeTie.Hook) next.Push(Atlas.GetRope(rope.A.HookRopeId)); if (rope.B.Tie == RopeTie.Hook) next.Push(Atlas.GetRope(rope.B.HookRopeId));
+                if (HookOps.HasHook(rope, false) || HookOps.HasHook(rope, true)) foreach (var on in Atlas.Ropes) if (on.A.Tie == RopeTie.Hook && on.A.HookRopeId == rope.Id || on.B.Tie == RopeTie.Hook && on.B.HookRopeId == rope.Id) next.Push(on);
+            }
+            return all;
         }
 
         /// <summary>Ties a coil of rope or chain directly to a harnessed draft animal (zero-DLL via WatchedAttributes).</summary>
@@ -476,8 +497,7 @@ namespace RopeWerks
                 bool onWinch = OnWinch(rope);
                 var farEnd = onWinch ? rope.B : rope.A;
                 if (farEnd.Tie == RopeTie.Entity && farEnd.EntityId == target.EntityId) return false;
-                if (!MayTeam(by, end, farEnd)) return false;
-                foreach (var way in rope.Guides) if (!MayTeam(by, end, way.At)) return false;
+                if (!MayTeam(by, rope, end)) return false;
                 double far = PathLength(rope, at, onWinch);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
                 double length = Math.Max(.8, Math.Min(rope.Full, far * 1.003 + .05));
@@ -511,7 +531,7 @@ namespace RopeWerks
             if (blk is BlockPulley) { Tell(by, "capstan-not-pulley"); return false; }
             if (EndAt(by, sel) is not { } end || Where(end) is not { } at) return false;
             bool onWinch = OnWinch(rope);
-            if (!MayTeam(by, onWinch ? rope.B : rope.A, end)) return false;
+            if (!MayTeam(by, rope, end)) return false;
             double far = PathLength(rope, at, onWinch);
             if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
             double mu = rope.Spec.Chain ? 0.14 : 0.22;
@@ -705,8 +725,8 @@ namespace RopeWerks
                 if (hAt.DistanceTo(eye) > Math.Min(by.WorldData.PickingRange, Reach) + 3) return;
                 var targetFar = m.TargetEndB ? target.A : target.B;
                 if (targetFar.Tie == RopeTie.Hook) return;
-                if (targetFar.Tie == RopeTie.World && targetFar.Cell != null && !sapi.World.Claims.TryAccess(by, targetFar.Cell, EnumBlockAccessFlags.Use)) return;
-                if (!MayLead(by, targetFar) || !MayTeam(by, r.A, targetFar)) return;
+                if (!MayUse(by, targetFar) || !MayLead(by, target)) return;
+                var ours = Together(r); if (!Together(target).All(e => ours.All(o => MayTeam(by, o, e)))) return;
                 if (HookOps.CountHookedToRope(Atlas, tid, m.TargetEndB) >= HookOps.MaxRopes) { Tell(by, "hook-full"); return; }
                 double far = PathLength(r, hAt, false);
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
@@ -732,8 +752,7 @@ namespace RopeWerks
                     var hSlot = by.InventoryManager.ActiveHotbarSlot;
                     if (!HookOps.IsHookItem(hSlot?.Itemstack)) return;
                     var otherFit = m.EndB ? r.A : r.B;
-                    if (otherFit.Tie == RopeTie.World && otherFit.Cell != null && !sapi.World.Claims.TryAccess(by, otherFit.Cell, EnumBlockAccessFlags.Use)) return;
-                    if (!MayLead(by, otherFit)) return;
+                    if (!MayUse(by, otherFit) || !MayLead(by, r)) return;
                     r.Note = HookOps.AddToken(r.Note, m.EndB ? HookOps.HookBToken : HookOps.HookAToken);
                     if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { hSlot.TakeOut(1); hSlot.MarkDirty(); }
                     Sound("effect/latch", at);
@@ -787,7 +806,7 @@ namespace RopeWerks
                     break;
                 case RopeAct.TakeEnd:
                     if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false } kind) return;
-                    if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return; if (!MayLead(by, m.EndB ? r.A : r.B)) return;
+                    if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return; if (!MayLead(by, r)) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
                     // The coil is always at end B. A rope is not turned round in somebody's hand: one pair of hands holds it, and the other end waits.
@@ -877,7 +896,7 @@ namespace RopeWerks
             if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return; }
             if (r.A.Tie == RopeTie.Hand || r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
             var stays = endB ? r.A : r.B; if (!MayUse(by, stays)) return;
-            if (!MayLead(by, stays)) return;
+            if (!MayLead(by, r)) return;
             if (InUse(r)) { Tell(by, "in-use"); return; }
             // A lashing lies over the cargo only while both of its knots hold.
             bool lashed = HookOps.HasToken(r.Note, Lashing.Token); var hand = HandOf(by.Entity);

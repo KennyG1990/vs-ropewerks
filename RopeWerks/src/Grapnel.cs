@@ -198,7 +198,7 @@ namespace RopeWerks
                 foreach (var body in Atlas.GetAllBodies()) if (body.Position.DistanceTo(end) < body.BoundingRadius + 2 && Fluke.Bites(c => Ship(body.Id, c), body.WorldToLocal(end), body.DirectionToLocal(pull), out at, out cell))
                 {
                     // With an animal at the other end that is a team, and a team asks the same whether it is tied or thrown.
-                    var to = RopeEnd.ToBody(body.Id, at, cell); if (!MayTeam(Thrower(r), endB ? r.A : r.B, to)) { t.Deaf = 1.5; return; }
+                    var to = RopeEnd.ToBody(body.Id, at, cell); if (!MayTeam(Thrower(r), r, to)) { t.Deaf = 1.5; return; }
                     Hold(to); return;
                 }
                 return;
