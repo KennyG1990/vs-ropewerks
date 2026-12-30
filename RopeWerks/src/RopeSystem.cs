@@ -58,7 +58,9 @@ namespace RopeWerks
             api.RegisterItemClass("RopeWerks.Coil", typeof(ItemCoil));
             api.RegisterItemClass("RopeWerks.Trolley", typeof(ItemTrolley));
             api.RegisterBlockClass("RopeWerks.Winch", typeof(BlockWinch)); api.RegisterBlockEntityClass("RopeWerks.Winch", typeof(WinchEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.WinchPower", typeof(WinchPower)); api.RegisterBlockClass("RopeWerks.Hinge", typeof(BlockHinge)); api.RegisterBlockEntityClass("RopeWerks.Hinge", typeof(HingeEntity)); api.RegisterBlockClass("RopeWerks.Ring", typeof(BlockRing)); api.RegisterBlockEntityClass("RopeWerks.Ring", typeof(RingEntity)); api.RegisterBlockClass("RopeWerks.Anchor", typeof(BlockAnchor)); api.RegisterBlockEntityClass("RopeWerks.Anchor", typeof(AnchorEntity)); api.RegisterBlockClass("RopeWerks.Hook", typeof(BlockHook)); api.RegisterBlockClass("RopeWerks.Pulley", typeof(BlockPulley));
-            api.Network.RegisterChannel("ropewerks").RegisterMessageType<RopeDeed>();
+            api.RegisterBlockClass("RopeWerks.CableWheel", typeof(BlockCableWheel)); api.RegisterBlockEntityClass("RopeWerks.CableWheel", typeof(CableWheelEntity)); api.RegisterBlockEntityBehaviorClass("RopeWerks.CablePower", typeof(CablePower));
+            api.RegisterBlockClass("RopeWerks.CableSaddle", typeof(BlockCableSaddle)); api.RegisterBlockEntityClass("RopeWerks.CableSaddle", typeof(CableSaddleEntity)); api.RegisterBlockClass("RopeWerks.CablePost", typeof(BlockCablePost));
+            api.Network.RegisterChannel("ropewerks").RegisterMessageType<RopeDeed>().RegisterMessageType<CableDeed>().RegisterMessageType<CableNews>();
         }
 
         public override void StartServerSide(ICoreServerAPI api)
