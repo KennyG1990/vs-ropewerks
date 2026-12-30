@@ -13,7 +13,7 @@ The ropes themselves come first: KennyG1990/vs-atlas-core#46.
 - A rope that breaks becomes two ropes, each with the length that is left on its side.
 
 ## 1. Any length
-- **In the crafting grid:** 1 flax twine gives 1.1 blocks, 2 give 2.2, up to 9 for 10. For more, join.
+- **In the crafting grid** a coil is always 10 blocks. For more, join. For less, cut: in the grid in halves, on the spot wherever you look. One coil size keeps the grid simple, and cutting gives every other length.
 - The same amount of material for each block, whichever way it is made.
 
 ## 2. Cut it anywhere

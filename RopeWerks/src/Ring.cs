@@ -430,20 +430,20 @@ namespace RopeWerks
         }
 
         /// <summary>
-        /// Aboard no land claim says whose a load is. The rings and anchors on it do: whoever bolted them on may let it go, and so may their group. What nobody owns is everybody's.
+        /// Aboard no land claim says whose a load is. The rings and anchors on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.
         /// </summary>
         public static bool MayCastOff(ICoreAPI api, IAtlasPhysicsApi atlas, ISubGridBody ship, List<BlockPos> cells, IServerPlayer by)
         {
-            if (by == null || by.HasPrivilege(Privilege.controlserver)) return true;
+            if (by == null || by.HasPrivilege(Privilege.controlserver)) return true; bool owned = false;
             foreach (var c in cells)
             {
                 if (atlas.LivePos(ship.Id, c.X, c.Y, c.Z) is not { } at) continue;
                 string owner = api.World.BlockAccessor.GetBlockEntity(at) switch { RingEntity r => r.OwnerUid, AnchorEntity a => a.OwnerUid, _ => null };
-                if (string.IsNullOrEmpty(owner) || owner == by.PlayerUID) continue;
+                if (string.IsNullOrEmpty(owner)) continue; if (owner == by.PlayerUID) return true; owned = true;
                 var theirs = (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships;
-                if (theirs == null || by.Groups == null || !by.Groups.Any(g => theirs.ContainsKey(g.GroupUid))) return false;
+                if (theirs != null && by.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid))) return true;
             }
-            return true;
+            return !owned;
         }
 
         /// <summary>
@@ -803,7 +803,7 @@ namespace RopeWerks
             if (!WeightOps.IsSupportedAshore(ba, load, out var by))
             {
                 if (WeightOps.CanAutoDropAcrossClaim(Api.World, load))
-                    WeightOps.LoosenAshore(Api, atlas, load, false);
+                    WeightOps.LoosenAshore(Api, atlas, load, false); else rest.Found(Api, null, load, null);          // somebody else's land: it stays
                 return;
             }
             var (_, effWeight, grip) = WeightOps.WeighLoad(Api.World, atlas, load, null);
@@ -958,7 +958,7 @@ namespace RopeWerks
                 if (!WeightOps.IsSupportedAshore(ba, load, out var by))
                 {
                     if (WeightOps.CanAutoDropAcrossClaim(Api.World, load))
-                        WeightOps.LoosenAshore(Api, atlas, load, true);
+                        WeightOps.LoosenAshore(Api, atlas, load, true); else rest.Found(Api, null, load, null);
                     return;
                 }
                 var (_, effWeight, grip) = WeightOps.WeighLoad(Api.World, atlas, load, null);

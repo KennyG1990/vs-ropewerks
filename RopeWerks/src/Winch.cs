@@ -378,7 +378,7 @@ namespace RopeWerks
                     HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0));
                     atlas.RemoveRope(r.Id);
                 }
-                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
+                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); Api.ModLoader.GetModSystem<RopeSystem>().Falls(r); }
             }
             base.OnBlockBroken(by);
         }
