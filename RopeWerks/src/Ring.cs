@@ -356,7 +356,8 @@ namespace RopeWerks
                     var np = p.AddCopy(face);
                     if (visited.Contains((np.X, np.Y, np.Z))) continue;
                     var nb = BlockAt(np);
-                    if (IsFree(nb) || IsEarthOrFoliage(nb) || IsShipStructure(nb)) continue;
+                    // An anchor beside the cargo is a thing of its own, and stays aboard. It goes along only when the ring is on an anchor.
+                    if (IsFree(nb) || IsEarthOrFoliage(nb) || IsShipStructure(nb) || nb is BlockAnchor && host is not BlockAnchor) continue;
 
                     bool include;
                     if (IsLoadHardware(nb))
