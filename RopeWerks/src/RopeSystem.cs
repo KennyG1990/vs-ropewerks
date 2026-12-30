@@ -553,7 +553,8 @@ namespace RopeWerks
                 if (grapnel) want = r.Tension > Pull && sapi.World.ElapsedMilliseconds - Of(r.Id).Hauled > 300 ? Math.Min(r.Full, r.Length + .25) : Math.Min(want, r.Length);
                 if (want > r.Length + .05 || want < r.Length - 1.2 && r.Tension < 120) DrawIn(r.Id, want);
                 double holdLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, true), r.Spec.Chain);
-                if (r.Tension < holdLimit || far < r.Full) continue;
+                // The rope ends in the hand, and that is in front of the body. Somebody who has turned their back to the knot has it all out sooner.
+                if (r.Tension < holdLimit || far < r.Full && PathLength(r, HandOf(who.Entity), false) < r.Full) continue;
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
             }
             foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>())
