@@ -44,6 +44,13 @@ namespace RopeRobot
                 who.Bar[0].Itemstack = Tool(tool); if (of == "iron") who.Bar[1].Itemstack = Tool(EnumTool.Hammer); Do(who, r, RopeAct.Cut, along: 4); var all = atlas.Ropes.ToList();
                 Check($"{of}: only the right tool cuts it, into two that are as long as the one", bare == 1 && dull == 1 && all.Count == 2 && Math.Abs(all.Sum(x => x.Full) - 8.1) < 1e-6 && all.All(x => (x.A.Tie == RopeTie.World) != (x.B.Tie == RopeTie.World)), $"bare hands {bare}, wrong tool {dull}, then {string.Join(" and ", all.Select(x => x.Full.ToString("0.0")))}"); Clear();
             }
+            // Two people hang on a rope, and somebody cuts it between them.
+            {
+                var beam = Set("rock-granite", 0, 12, 0); var r = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToWorld(Mid(beam, y: -.04), beam), RopeEnd.Loose(), 10, 10, new[] { Mid(beam, y: -.04), Mid(beam, y: -10) }); Run(2); var yard = HarmonyLib.AccessTools.Field(sapi.ModLoader.Systems.First(m => m.GetType().Name == "AtlasPhysicsModSystem").GetType(), "ropes").GetValue(sapi.ModLoader.Systems.First(m => m.GetType().Name == "AtlasPhysicsModSystem")); var hold = HarmonyLib.AccessTools.Method(yard.GetType(), "Grip"); var letGo = HarmonyLib.AccessTools.Method(yard.GetType(), "LetGo");
+                var high = new Guest(sapi, "high"); var low = new Guest(sapi, "low"); foreach (var (one, at) in new[] { (high, 3f), (low, 6f) }) { Stand(one, r.PointAt(at).AddCopy(0, -1.1, 0)); hold.Invoke(yard, new object[] { one.Player.Entity.EntityId, new AtlasCore.Net.AtlasGripPacket { RopeId = r.Id.ToString("N"), Along = at } }); } Run(1); double h0 = high.Player.Entity.Pos.Y, l0 = low.Player.Entity.Pos.Y;
+                Stand(who, r.PointAt(4.5).AddCopy(0, -1, .8)); who.Bar[0].Itemstack = Tool(EnumTool.Knife); Do(who, r, RopeAct.Cut, along: 4.5); Run(.8); double h1 = high.Player.Entity.Pos.Y, l1 = low.Player.Entity.Pos.Y;
+                Check("whoever hangs above the cut stays up there, and whoever hangs below it falls with the rope", atlas.Ropes.Count == 2 && Math.Abs(h1 - h0) < .5 && l0 - l1 > 1.5, $"{atlas.Ropes.Count} ropes, the upper one {h0 - h1:0.00} lower after .8 s, the other one {l0 - l1:0.00}"); foreach (var one in new[] { high, low }) letGo.Invoke(yard, new object[] { one.Player.Entity.EntityId }); Clear();
+            }
             // In the middle of being drawn in: whoever pulled at it has nothing in the hand any more, and there is not more rope than before.
             foreach (bool hauled in new[] { false, true })
             {
@@ -56,9 +63,19 @@ namespace RopeRobot
 
         // ------------------------------------------------------------ haul by hand
 
+        IEnumerable<double> Dropped()
+        {
+            yield return .05; foreach (bool cut in new[] { true, false })
+            {
+                Set("rock-granite", 0, 0, 0); var at = Set("ropewerks:winch-south", 0, 1, 0); yield return .1; var walks = new Guest(sapi, "walks" + cut, Coil("flax").Roll(20)); Stand(walks, Mid(at, x: 1.6, y: 0)); Click(walks, at); Click(walks, at); var r = Is<WinchEntity>(at).Rope; Run(.3); Do(walks, r, RopeAct.TakeEnd); bool had = InHand(walks) != null; r = Is<WinchEntity>(at).Rope; Walk(walks, P(0, 0, 7).ToVec3d().Add(.5, 0, .5)); Run(1); double off = r.Length;
+                if (cut) { var cutter = new Guest(sapi, "cuts") { }; cutter.Bar[0].Itemstack = Tool(EnumTool.Knife); Stand(cutter, r.PointAt(3).AddCopy(1, 0, 0)); Do(cutter, r, RopeAct.Cut, along: 3); } else { ba.BreakBlock(at, null); built.Add(at); } for (int i = 0; i < 10; i++) { Run(.1); yield return .05; }
+                Check($"when {(cut ? "somebody cuts the rope" : "the winch is broken")}, the end does not go on hanging from the hand of whoever walked off with it", had && off > 4 && walks.Slot.Empty && atlas.Ropes.All(x => x.A.Tie != RopeTie.Hand && x.B.Tie != RopeTie.Hand), $"{off:0.0} out, hand {(walks.Slot.Empty ? "empty" : "full")}, then {string.Join(" and ", atlas.Ropes.Select(x => $"{x.Full:0.0} from {x.A.Tie} to {x.B.Tie}"))}"); Clear(); Tidy(); yield return .1;
+            }
+        }
+
         IEnumerable<double> Hauling()
         {
-            yield return .05; var beam = Set("rock-granite", 0, 9, 0); var knot = Mid(beam, y: -.04); var who = new Guest(sapi, "hauler");
+            foreach (double w in Dropped()) yield return w; var beam = Set("rock-granite", 0, 9, 0); var knot = Mid(beam, y: -.04); var who = new Guest(sapi, "hauler");
             foreach (var (codes, comes) in new[] { (new[] { "ropewerks:pulley-down", "ropewerks:pulley-down" }, true), (new[] { "rock-granite" }, false) })
             {
                 var b = Load(knot.AddCopy(0, -5, 0), codes); var r = atlas.AddRope(Coil("iron").Spec, RopeEnd.ToWorld(knot, beam), TopOf(b), 5, 5); Run(4); double y0 = b.Position.Y; who.Told.Clear(); Stand(who, Mid(beam, y: 1, z: .5));
@@ -118,6 +135,14 @@ namespace RopeRobot
                 double end = r.Tension, was = r.Length; for (int i = 0; i < 6; i++) { Do(who, r, RopeAct.LetOut, true); Run(.1); } double let = r.Length - was; double hard = 0; var trace = new StringBuilder(); void See() { hard = Math.Max(hard, r.Tension); trace.Append(FormattableString.Invariant($" {r.Length:0.000}/{r.Tension:0}/{r.Running:0.00}")); } for (int i = 0; i < 70; i++) { Do(who, r, RopeAct.HaulIn, true); Run(.1, See); } Run(1, See); if (Environment.GetEnvironmentVariable("ROPE_TRACE") == "1") Log("trace" + trace); double held = r.Tension; atlas.RopeBroke -= Snap;
                 Check($"{of}, tied over a wall, is drawn in no harder than two hands do it, and can be let out at once and hauled tight again", snapped == 0 && end < 400 && let > .3 && held < RopeSystem.Untie, $"{most:0} N at most, {end:0} N at the end, {let:0.00} let out, then hauled tight: {hard:0} N at most and {held:0} N afterwards, {snapped} snapped, told {who.Told.LastOrDefault()}"); Clear(); Tidy(); yield return .05;
             }
+            foreach (double w in Tall()) yield return w;
+        }
+
+        /// <summary>The top of a tall chain carries the chain as well as the hands. They let go of it all the same.</summary>
+        IEnumerable<double> Tall()
+        {
+            var top = Set("rock-granite", 0, 12, 0); var foot = Set("rock-granite", 2, 0, 0); var who = new Guest(sapi, "mast"); var r = atlas.AddRope(Coil("iron").Spec, RopeEnd.ToWorld(Mid(top, y: -.04), top), RopeEnd.ToWorld(Mid(foot, y: 1.05), foot), 14, 14); Run(2); Stand(who, Mid(foot, x: 1.6, y: 0)); double hard = 0; for (int i = 0; i < 160; i++) { Do(who, r, RopeAct.HaulIn, true); Run(.1, () => hard = Math.Max(hard, r.Tension)); } double tight = r.Length; Run(6); var drawn = (System.Collections.IDictionary)HarmonyLib.AccessTools.Field(typeof(RopeSystem), "drawn").GetValue(ropes); double was = r.Length; Run(3);
+            Check("a tall chain hauled tight from below is held by its knot in the end, and not by hands for ever", drawn.Count == 0 && hard > 875 && r.Tension < RopeSystem.Untie && Math.Abs(r.Length - was) < .005, $"hauled in from 14 to {tight:0.00}, {hard:0} N at the top at most, {r.Tension:0} N afterwards at {r.Length:0.00}, {drawn.Count} still in somebody's hands, ran {r.Length - was:0.000}"); Clear(); Tidy(); yield return .05;
         }
 
         // ------------------------------------------------------------ winch, by hand
@@ -138,8 +163,19 @@ namespace RopeRobot
             Check($"one crank lifts {light.Mass:0} kg and not the stone, and it is braked afterwards", Math.Abs(heavy) < .1 && was - r.Length > .5 && who.Told.Contains("ropewerks-winch-too-heavy") && W().Gear == 0, $"the stone {heavy:0.00} up, the other {was - r.Length:0.00} up in 8 s"); atlas.RemoveBody(light.Id); Run(1);
             Click(who, at, ctrl: true); Check("Ctrl and a click takes the whole coil off", W().Rope == null && Math.Abs(who.Rope - 30) < 1e-6, $"{who.Rope:0.0} blocks, told {who.Told.LastOrDefault()}");
             // Somebody well below it takes the end while the drum lets go slowly.
-            Set("rock-granite", 8, 5, 0); var gate = Set("ropewerks:winch-south", 8, 6, 0); yield return .1; var below = new Guest(sapi, "gatekeeper", Coil("iron").Roll(20)); Stand(below, Mid(gate, x: 1.6, y: 0)); Click(below, gate); var chain = Is<WinchEntity>(gate).Rope; Click(below, gate); Run(.2); Stand(below, P(8, 2, 3).ToVec3d().Add(.5, 0, 0)); double shortly = chain.Length; Do(below, chain, RopeAct.TakeEnd); bool took1 = InHand(below) != null; Run(3);
-            Check("the end of a chain that is let out can be taken from below, and stays in the hand", took1 && InHand(below)?.Id == chain.Id && !below.Told.Contains("ropewerks-winch-slipped"), $"{shortly:0.0} out before, {chain.Length:0.0} after, end {chain.A.Tie}, told {string.Join(" ", below.Told)}");
+            Set("rock-granite", 8, 5, 0); var gate = P(8, 6, 0); foreach (string of in new[] { "iron", "flax", "steel" })
+            {
+                WinchEntity gateWinch; Guest below; IRope chain; var lines = new List<string>(); int stays = 0, spots = 0; foreach (var (sx, sy, sz) in new[] { (.5, 0, 3.0), (2.5, 0, 2.0), (.5, 1, 1.6), (-1.5, 2, 3.5), (.5, 4, 2.0) })
+                {
+                    Set("ropewerks:winch-south", 8, 6, 0); yield return .1; gateWinch = Is<WinchEntity>(gate); below = new Guest(sapi, $"gatekeeper{of}{spots++}", Coil(of).Roll(20)); Stand(below, Mid(gate, x: 1.6, y: 0)); Click(below, gate); chain = gateWinch.Rope; Click(below, gate); Run(.2); Stand(below, P(8, 1, 0).ToVec3d().Add(sx, sy, sz)); double shortly = chain.Length, top = 0, when = 0, t1 = 0, lost = 0; int snaps = 0; void Snap(IRope x, IRope y) => snaps++; atlas.RopeBroke += Snap;
+                    Do(below, chain, RopeAct.TakeEnd); bool took1 = InHand(below) != null; chain = gateWinch.Rope; Run(3, () => { t1 += .05; if (chain.Tension > top) (top, when) = (chain.Tension, t1); if (lost == 0 && chain.A.Tie != RopeTie.Hand) lost = t1; }); atlas.RopeBroke -= Snap; bool ok = took1 && snaps == 0 && InHand(below)?.Id == chain.Id; if (ok) stays++;
+                    lines.Add(FormattableString.Invariant($"[{(ok ? "stays" : "LOST")} took {took1}, {shortly:0.0} to {chain.Length:0.0} out, {top:0} N after {when:0.00}, lost after {lost:0.00}, snapped {snaps}, {below.Told.LastOrDefault()}]")); Clear(); ba.SetBlock(0, gate); yield return .1;
+                }
+                Check($"{of}: an end that is let out can be taken from below, wherever one stands, and stays in the hand", stays == spots, $"{stays} of {spots}: {string.Join(" ", lines)}");
+                // The same with the lever on locked: nothing comes out, so the end slips from the hand again, and nothing breaks.
+                Set("ropewerks:winch-south", 8, 6, 0); yield return .1; below = new Guest(sapi, "gatekeeper2" + of, Coil(of).Roll(20)); Stand(below, Mid(gate, x: 1.6, y: 0)); Click(below, gate); chain = Is<WinchEntity>(gate).Rope; Run(.5); Stand(below, chain.PointAt(0).AddCopy(0, -1.6, 2)); double hardest = 0; int broke = 0; void Broke(IRope x, IRope y) => broke++; atlas.RopeBroke += Broke; for (int i = 0; i < 4; i++) { Do(below, chain, RopeAct.TakeEnd); Run(1, () => hardest = Math.Max(hardest, chain.Tension)); } atlas.RopeBroke -= Broke;
+                Check($"{of}: from a locked winch nothing comes, it says why, and nothing jerks", broke == 0 && hardest < 1000 && atlas.GetRope(chain.Id) is { } all && Math.Abs(all.Full - 20) < 1e-6 && all.A.Tie == RopeTie.Loose && below.Told.Contains("ropewerks-winch-slipped"), $"broken {broke}, {atlas.GetRope(chain.Id)?.Full:0.0} of 20 blocks, end {chain.A.Tie}, {hardest:0} N at most, told {below.Told.LastOrDefault()}"); Clear(); ba.SetBlock(0, gate); yield return .1;
+            }
         }
 
         // ------------------------------------------------------------ winch, by a shaft
@@ -188,7 +224,10 @@ namespace RopeRobot
               // The owner is not here. Who is in their group may, and so may whoever runs the server. Another group is no help.
               PlayerGroupMembership In(int group) => new() { GroupUid = group, GroupName = "crew " + group, Level = EnumPlayerGroupMemberShip.Member }; ((Vintagestory.Server.PlayerDataManager)sapi.PlayerData).PlayerDataByUid["owner"] = new Vintagestory.Server.ServerPlayerData { PlayerUID = "owner", PlayerGroupMemberShips = new() { [7] = In(7) } };
               var went = new List<bool>(); foreach (var (group, runs) in new[] { (8, false), (7, false), (0, true) }) { b = Raft(4, 3, (3, 1, 0, "game:chest-east"), (3, 2, 0, "ropewerks:ring-up")); b.IsAnchored = true; yield return .3; ring = atlas.LivePos(b.Id, 3, 2, 0); Is<RingEntity>(ring).OwnerUid = "owner"; var one = new Guest(sapi, "crew" + group) { Runs = runs, Groups = group > 0 ? new[] { In(group) } : Array.Empty<PlayerGroupMembership>() }; Stand(one, b.LocalToWorld(new Vec3d(2.5, 1, .5))); blocks = b.BlockCount; Click(one, ring, shift: true); went.Add(b.BlockCount == blocks - 2); Clear(); }
-              Check("while the owner is away their group casts it off, and whoever runs the server, but not another group", went.SequenceEqual(new[] { false, true, true }), $"another group {went[0]}, their group {went[1]}, who runs the server {went[2]}"); }
+              Check("while the owner is away their group casts it off, and whoever runs the server, but not another group", went.SequenceEqual(new[] { false, true, true }), $"another group {went[0]}, their group {went[1]}, who runs the server {went[2]}");
+              // Two of the crew without a group have each bolted a ring onto the same chest.
+              went.Clear(); foreach (string name in new[] { "owner", "mate", "stranger" }) { b = Raft(4, 3, (3, 1, 0, "game:chest-east"), (3, 2, 0, "ropewerks:ring-up"), (2, 1, 0, "ropewerks:ring-west")); b.IsAnchored = true; yield return .3; ring = atlas.LivePos(b.Id, 3, 2, 0); Is<RingEntity>(ring).OwnerUid = "owner"; Is<RingEntity>(atlas.LivePos(b.Id, 2, 1, 0)).OwnerUid = "mate"; var one = new Guest(sapi, name); Stand(one, b.LocalToWorld(new Vec3d(1.5, 1, 1.5))); blocks = b.BlockCount; Click(one, ring, shift: true); went.Add(b.BlockCount < blocks); Clear(); }
+              Check("with rings of two people on it either of them may cast it off, and a stranger may not", went.SequenceEqual(new[] { true, true, false }), $"the one {went[0]}, the other {went[1]}, a stranger {went[2]}"); }
         }
 
         // ------------------------------------------------------------ the hook under a crane
