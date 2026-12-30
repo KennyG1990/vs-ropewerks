@@ -448,7 +448,8 @@ namespace RopeWerks
         }
 
         /// <summary>Whether somebody readied this sled or drove it last. Both are written on it by SledWerks.</summary>
-        static bool TheirSled(IServerPlayer by, ISubGridBody sled) => by != null && new[] { "sledwerks.readiedby", "sledwerks.drivenby" }.Any(tag => sled.Tags.TryGetValue(tag, out var who) && who == by.PlayerUID);
+        static bool TheirSled(IServerPlayer by, ISubGridBody sled) => by != null && SledNames(sled).Contains(by.PlayerUID);
+        static IEnumerable<string> SledNames(ISubGridBody sled) => new[] { "sledwerks.readiedby", "sledwerks.drivenby" }.Select(tag => sled.Tags.TryGetValue(tag, out var who) ? who : null).Where(who => !string.IsNullOrEmpty(who));
 
         /// <summary>The place on the land that an end is tied at. Of something aboard it is the place where it is now.</summary>
         BlockPos Land(RopeEnd e)
@@ -461,15 +462,17 @@ namespace RopeWerks
         /// <summary>
         /// Whether somebody may take this rope off an animal, by rolling it up or by cutting it. Only whoever may hitch an animal lets it go: on open land anybody could else take one out of a team.
         /// Three may although it is not theirs, or it would stand in their way for good: whoever readied or drove the sled before it, whoever may build on claimed land where one of the ends is, and whoever has an animal of their own at the other end.
-        /// An animal that only hangs on a hook of this rope is not asked about. It keeps its lead, and nobody else gets that into the hand.
+        /// Of a vehicle that says nowhere whose it is, everybody takes an animal off. Its owner would else never get rid of one that somebody tied there.
+        /// An animal that only hangs on a hook of this rope is not asked about. It keeps its lead, and nobody else gets that into the hand. Nor is one that a harpoon has hit: that line is no lead.
         /// </summary>
         bool MayFree(IServerPlayer by, IRope r)
         {
+            if (IsHarpoonRope(r)) return true;
             var ends = new[] { r.A, r.B }; var animals = ends.Where(e => e.Tie == RopeTie.Entity).Select(e => sapi.World.GetEntityById(e.EntityId)).Where(a => a != null).ToList();
             if (animals.All(a => MayHitch(by, a)) || animals.Any(a => !string.IsNullOrEmpty(a.WatchedAttributes.GetString("atlasHarnessOwner")) && MayHitch(by, a))) return true;
             foreach (var e in ends)
             {
-                if (e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } sled && TheirSled(by, sled)) return true;
+                if (e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } sled && (TheirSled(by, sled) || !SledNames(sled).Any())) return true;
                 if (Land(e) is { } land && sapi.World.Claims.Get(land) is { Length: > 0 } && sapi.World.Claims.TestAccess(by, land, EnumBlockAccessFlags.BuildOrBreak) == EnumWorldAccessResponse.Granted) return true;
             }
             Tell(by, "animal-not-yours"); return false;
