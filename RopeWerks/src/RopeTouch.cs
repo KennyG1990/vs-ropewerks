@@ -33,6 +33,7 @@ namespace RopeWerks
         public string Hint => hint?.Shown ?? "";
         /// <summary>For other mods: says whether the player has their hands on something else, a helm or the bar of a sled. As long as anybody says so, no rope takes their clicks.</summary>
         public event Func<bool> HandsFull;
+        bool Busy { get { if (HandsFull != null) foreach (Func<bool> full in HandsFull.GetInvocationList()) if (full()) return true; return false; } }
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
         public override double ExecuteOrder() => .6;
@@ -45,7 +46,7 @@ namespace RopeWerks
             if (atlas == null) return;
             net = api.Network.GetChannel("ropewerks");
             api.Event.MouseDown += Down;
-            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) Hang(); };
+            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && Busy) { (pressed, cutting) = (false, default); return; } if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) Hang(); };
             api.Event.RegisterGameTickListener(Tick, 20);
             api.Event.LevelFinalize += () => hint = new RopeHint(capi);
         }
@@ -91,7 +92,7 @@ namespace RopeWerks
         {
             (Aimed, End, aimedCloth, aimedClothCorner, aimedHookRope, aimedHookEndB, aimedPulley, aimedWrapPost) = (null, 0, null, 0, null, false, false, false);
             var me = capi.World.Player.Entity; if (me == null || !me.Alive) return;
-            if (HandsFull != null) foreach (Func<bool> full in HandsFull.GetInvocationList()) if (full()) return;
+            if (Busy) return;
             var climbing = atlas.Climbing;
             var eye = me.Pos.XYZ.Add(me.LocalEyePos.X, me.LocalEyePos.Y, me.LocalEyePos.Z); var view = me.Pos.GetViewVector(); var look = new Vec3d(view.X, view.Y, view.Z);
             double reach = Math.Min(RopeSystem.Reach, capi.World.Player.WorldData.PickingRange), best = 1, wall = reach;
@@ -208,7 +209,7 @@ namespace RopeWerks
         void Down(MouseEvent e)
         {
             if (e.Handled || e.Button != EnumMouseButton.Right || !capi.Input.MouseGrabbed && !Forced || capi.World.Player?.Entity == null) return;
-            Look();
+            Look(); if (Busy) return;
             bool alt = AltDown;
             if (alt && HeldRopeId is { } heldForWrap && capi.World.Player.Entity.BlockSelection is { Position: not null, Face: not null } bSel)
             {
@@ -284,6 +285,8 @@ namespace RopeWerks
         void Tick(float dt)
         {
             if (capi.World?.Player?.Entity == null || hint == null) return;
+            // Whoever takes the helm meanwhile lets go of the rope, and puts the knife away.
+            if ((pressed || cutting != default) && Busy) (pressed, cutting) = (false, default);
             if (cutting != default)
             {
                 Look();
