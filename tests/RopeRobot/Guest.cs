@@ -58,13 +58,17 @@ namespace RopeRobot
     static class Guests
     {
         public static readonly Dictionary<long, Guest> All = new(); static bool hooked;
+        /// <summary>Whom the server counts among its players right now. Only for a moment: it would send them things, and they have no connection.</summary>
+        public static readonly List<Guest> Online = new();
         public static void Hook(ICoreServerAPI api)
         {
             if (hooked) return; hooked = true; var h = new Harmony("roperobot.guests");
             h.Patch(AccessTools.Method(api.World.GetType(), "GetEntityById"), postfix: new HarmonyMethod(typeof(Guests), nameof(ById)));
+            h.Patch(AccessTools.PropertyGetter(api.World.GetType(), "AllOnlinePlayers"), postfix: new HarmonyMethod(typeof(Guests), nameof(There)));
             h.Patch(AccessTools.PropertyGetter(typeof(EntityPlayer), "Player"), postfix: new HarmonyMethod(typeof(Guests), nameof(Who)));
         }
         static void ById(long __0, ref Entity __result) { if (__result == null && All.TryGetValue(__0, out var g)) __result = g.Body; }
+        static void There(ref IPlayer[] __result) { if (Online.Count > 0) __result = (__result ?? Array.Empty<IPlayer>()).Concat(Online.Select(g => (IPlayer)g.Player)).ToArray(); }
         static void Who(EntityPlayer __instance, ref IPlayer __result) { if (__result == null && All.TryGetValue(__instance.EntityId, out var g)) __result = g.Player; }
     }
 }
