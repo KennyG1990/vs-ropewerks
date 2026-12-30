@@ -31,6 +31,8 @@ namespace RopeWerks
         IRope aimedHookRope; bool aimedHookEndB;
         bool aimedPulley, aimedWrapPost;
         public string Hint => hint?.Shown ?? "";
+        /// <summary>For other mods: says whether the player has their hands on something else, a helm or the bar of a sled. As long as anybody says so, no rope takes their clicks.</summary>
+        public event Func<bool> HandsFull;
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
         public override double ExecuteOrder() => .6;
@@ -89,6 +91,7 @@ namespace RopeWerks
         {
             (Aimed, End, aimedCloth, aimedClothCorner, aimedHookRope, aimedHookEndB, aimedPulley, aimedWrapPost) = (null, 0, null, 0, null, false, false, false);
             var me = capi.World.Player.Entity; if (me == null || !me.Alive) return;
+            if (HandsFull != null) foreach (Func<bool> full in HandsFull.GetInvocationList()) if (full()) return;
             var climbing = atlas.Climbing;
             var eye = me.Pos.XYZ.Add(me.LocalEyePos.X, me.LocalEyePos.Y, me.LocalEyePos.Z); var view = me.Pos.GetViewVector(); var look = new Vec3d(view.X, view.Y, view.Z);
             double reach = Math.Min(RopeSystem.Reach, capi.World.Player.WorldData.PickingRange), best = 1, wall = reach;
