@@ -107,10 +107,13 @@ namespace RopeWerks
         /// <summary>The grapnel of a rope that is rolled up or gone comes into the hand, or falls where it was.</summary>
         internal void GiveGrapnel(IRope r, IServerPlayer to, Vec3d at)
         {
-            if (!Fluke.On(r) || sapi.World.GetItem(new AssetLocation("ropewerks:grapnel")) is not { } kind) return; var s = new ItemStack(kind); r.Note = HookOps.RemoveToken(HookOps.RemoveToken(r.Note, Fluke.A), Fluke.B); thrown.Remove(r.Id);
+            if (!Fluke.On(r) || sapi.World.GetItem(new AssetLocation("ropewerks:grapnel")) is not { } kind) return; var s = new ItemStack(kind); r.Note = HookOps.RemoveToken(HookOps.RemoveToken(r.Note, Fluke.A), Fluke.B); thrown.Remove(r.Id); if (to?.WorldData.CurrentGameMode == EnumGameMode.Creative && ItemGrapnel.In(to)) return;          // there none was used up
             if (to?.InventoryManager.OffhandHotbarSlot is { Empty: true } hand) { hand.Itemstack = s; hand.MarkDirty(); return; }
             to?.InventoryManager.TryGiveItemstack(s, true); if (s.StackSize > 0) sapi.World.SpawnItemEntity(s, at);
         }
+
+        /// <summary>Whoever ties the end with the grapnel by hand makes a knot of it, and has the grapnel over. A knot holds whichever way it is pulled.</summary>
+        void Knot(IRope r, IServerPlayer by, Vec3d at) { if (Fluke.Has(r, true)) GiveGrapnel(r, by, at); }
 
         /// <summary>Throws the grapnel from the other hand with the coil behind it. The other end of the rope stays in the hand.</summary>
         internal void ThrowGrapnel(IServerPlayer by, ItemSlot slot, double how)
@@ -119,7 +122,7 @@ namespace RopeWerks
             double full = ItemCoil.LengthOf(slot.Itemstack), length = Math.Min(full, Far), v = 15 * how; bool spliced = ItemCoil.IsSpliced(slot.Itemstack); var stand = Atlas.PosInWorld(by.Entity); var look = stand.GetViewVector(); var hand = HandOf(by.Entity);
             if (Atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.InHand(by.Entity.EntityId), RopeEnd.Loose(), .8, full, new[] { hand, hand.AddCopy(look.X * .8, look.Y * .8, look.Z * .8) }) is not { } r) return;
             if (spliced) r.Note = HookOps.AddToken(HookOps.AddToken(r.Note, HookOps.SpliceAToken), HookOps.SpliceBToken); r.Note = HookOps.AddToken(r.Note, Fluke.B);
-            Atlas.SetRopeLength(r.Id, length, full); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v, look.Y * v + 3, look.Z * v)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3;
+            Atlas.SetRopeLength(r.Id, length, full); var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d(); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3;
             slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { by.InventoryManager.OffhandHotbarSlot.TakeOut(1); by.InventoryManager.OffhandHotbarSlot.MarkDirty(); } Sound("effect/swoosh", stand.XYZ);
         }
 
@@ -129,7 +132,7 @@ namespace RopeWerks
             if (ItemCoil.RopeOf(slot?.Itemstack) is not { } id || Atlas?.GetRope(id) is not { } r || !InHandOf(r, by) || !Fluke.Has(r, false)) return; long now = sapi.World.ElapsedMilliseconds; if (now - (lastPull.TryGetValue(by.PlayerUID, out var was) ? was : 0) < 90) return; lastPull[by.PlayerUID] = now; Of(id).Hauled = now;
             if (r.A.Tie == RopeTie.Loose && (r.Length < 1.2 || r.PointAt(0).DistanceTo(HandOf(by.Entity)) < 1.3))
             {
-                if (ItemOf(r) is not { } kind) return; var coil = kind.Roll(r.Full, kind.StrandsOf(r), HookOps.HasSplice(r, false) && HookOps.HasSplice(r, true)); Atlas.RemoveRope(id); slot.Itemstack = coil; slot.MarkDirty(); GiveGrapnel(r, by, by.Entity.Pos.XYZ); Sound("effect/latch", by.Entity.Pos.XYZ); return;
+                if (ItemOf(r) is not { } kind) return; var coil = kind.Roll(r.Full, kind.StrandsOf(r), HookOps.HasSplice(r, false) && HookOps.HasSplice(r, true)); int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0); Atlas.RemoveRope(id); slot.Itemstack = coil; slot.MarkDirty(); GiveGrapnel(r, by, by.Entity.Pos.XYZ); HookOps.GiveHooks(sapi.World, Atlas, by, hooks, by.Entity.Pos.XYZ); Sound("effect/latch", by.Entity.Pos.XYZ); return;
             }
             if (r.Tension > Pull * .99) { TooHeavy(by, r, now); return; }
             double step = r.Tension < 150 ? .25 : .085; if (r.A.Tie == RopeTie.World) step = Math.Min(step, Slack(r) / 4 + (Pull - r.Tension) * r.Spec.Stretch * r.Length / r.Spec.Breaks);
@@ -150,6 +153,8 @@ namespace RopeWerks
         void Flukes(IRope r, double dt)
         {
             bool endB = Fluke.Has(r, true); var e = endB ? r.B : r.A; var t = Of(r.Id); if (t.Deaf > 0) { t.Deaf -= dt; return; } if (e.Tie is not (RopeTie.Loose or RopeTie.World or RopeTie.Body)) return;
+            // Where nobody is the ground is not there to be asked, and would look like air.
+            if (e.Tie == RopeTie.World && e.Cell != null && sapi.World.BlockAccessor.GetChunkAtBlockPos(e.Cell) == null) return;
             var end = r.PointAt(endB ? r.Length : 0); var was = t.Was ?? end; t.Was = end; double went = end.DistanceTo(was); if (r.Tension < 20 && (e.Tie != RopeTie.Loose || went < .004)) return; var on = r.PointAt(endB ? Math.Max(0, r.Length - .6) : Math.Min(r.Length, .6)); var pull = on - end; double l = pull.Length(); if (l < .05) return; pull = pull * (1 / l);
             // A light rope that slides along hardly pulls. It is enough that the grapnel comes along behind it.
             if (r.Tension < 20 && (end.X - was.X) * pull.X + (end.Y - was.Y) * pull.Y + (end.Z - was.Z) * pull.Z < went * .3) return;
@@ -201,6 +206,6 @@ namespace RopeWerks
             render.GlEnableCullFace();
         }
 
-        public override void Dispose() { mesh?.Dispose(); mesh = null; base.Dispose(); }
+        public override void Dispose() { capi?.Event.UnregisterRenderer(this, EnumRenderStage.Opaque); mesh?.Dispose(); mesh = null; base.Dispose(); }
     }
 }
