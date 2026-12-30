@@ -560,7 +560,7 @@ namespace RopeWerks
                 double holdLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, true), r.Spec.Chain);
                 // The rope ends in the hand, and that is in front of the body. Somebody who has turned their back to the knot has it all out sooner. Round a corner the straight way never gets as long as the rope: there the rope itself says that all of it is out.
                 if (r.Tension < holdLimit || !all && far < r.Full && PathLength(r, HandOf(who.Entity), false) < r.Full) { strained.Remove(r.Id); continue; }
-                // One jerk goes through the hand, for example when a ship rolls. It slips when it still pulls that hard a moment later, and at once before the rope itself tears.
+                // One jerk goes through the hand, for example when a ship rolls. It slips when it still pulls that hard a moment later, and at once from two fifths of what the rope bears: a tenth of a second too much tears it. Thin ropes forgive hardly any jerk. A chain hardly stretches, and a fast ship can still tear it between two looks.
                 if (r.Tension < r.EffectiveBreaks * .4 && (strained[r.Id] = strained.GetValueOrDefault(r.Id) + 1) < 3) continue; strained.Remove(r.Id);
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
             }
