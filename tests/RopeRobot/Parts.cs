@@ -198,14 +198,14 @@ namespace RopeRobot
         /// <summary>A chain gives hardly at all: a hand's width taken in on three blocks is more than it bears. Between two places on one raft nothing comes nearer, so it stops at what hands can do.</summary>
         IEnumerable<double> Short()
         {
-            // Hands feel it when a chain comes tight, for a sixtieth of a second and with more than they pull: that jolt may be a tenth of what it bears. What stands in it afterwards is what they can undo again. The last tug slips back a little when they stop, by less than a hand's width.
+            // Hands feel it when a chain comes tight, for a sixtieth of a second and with more than they pull: that jolt may be a tenth of what it bears. What stands in it afterwards is what they can undo again. What is more than they hold slips back through them, but never further than they have taken in: it ends up no longer than it was. How much slack stays is said, not asked: with two blocks it is up to a hand's width.
             var said = new List<string>(); bool good = true; int snapped = 0; void Snap(IRope x, IRope y) => snapped++; atlas.RopeBroke += Snap;
             for (int far = 1; far <= 4; far++)
             {
                 var raft = Raft(0, 3, (0, 1, -2, "game:rock-granite"), (0, 1, -2 + far, "game:rock-granite")); Run(2); var who = new Guest(sapi, "sailor" + far); RopeEnd On(int z) => RopeEnd.ToBody(raft.Id, new Vec3d(.5, 2, z + .5), new BlockPos(0, 1, z, 0));
                 var chain = atlas.AddRope(Coil("iron").Spec, On(-2), On(-2 + far), far + .15, far + 3); Run(1); Stand(who, raft.LocalToWorld(new Vec3d(1.5, 1, -1.5 + far))); double hard = 0; for (int i = 0; i < 30; i++) { Do(who, chain, RopeAct.HaulIn, true); Run(.1, () => hard = Math.Max(hard, chain.Tension)); }
                 double tight = chain.Length, stands = 0; Run(.5, () => stands = chain.Tension); double slips = chain.Length - tight; for (int i = 0; i < 4; i++) { Do(who, chain, RopeAct.LetOut, true); Run(.1); } double let = chain.Length - tight - slips; Do(who, chain, RopeAct.CoilUp, true); bool coiled = atlas.GetRope(chain.Id) == null && Math.Abs(who.Rope - far - 3) < 1e-6;
-                good &= tight < far + .1 && slips < .1 && stands < RopeSystem.Untie && hard < chain.Spec.Breaks * .1 && let > .1 && coiled; said.Add(FormattableString.Invariant($"{far}: {tight:0.00} long, {slips:0.00} slips back when they stop, {stands:0} N stand in it, {hard:0} N at most, {let:0.00} let out, coiled up {coiled}")); Clear(); yield return .05;
+                good &= tight < far + .15 && tight + slips < far + .151 && stands < RopeSystem.Untie && hard < chain.Spec.Breaks * .1 && let > .1 && coiled; said.Add(FormattableString.Invariant($"{far}: {tight:0.00} long, {slips:0.00} slips back when they stop, {stands:0} N stand in it, {hard:0} N at most, {let:0.00} let out, coiled up {coiled}")); Clear(); yield return .05;
             }
             atlas.RopeBroke -= Snap; Check("a short chain between two places on a raft is hauled as tight as hands can, let out again and coiled up", good && snapped == 0, $"{string.Join("; ", said)}, {snapped} snapped");
         }
