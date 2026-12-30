@@ -97,6 +97,19 @@ namespace RopeRobot
             if (thick != null) { Stand(who, thick.PointAt(1).AddCopy(0, 0, .8)); Do(who, thick, RopeAct.CoilUp); var got = who.Bar.Select(q => q.Itemstack).FirstOrDefault(q => q?.Collectible is ItemCoil); Check("and the rope coils up with all its strands", got != null && atlas.GetRope(thick.Id) == null && Math.Abs(ItemCoil.LengthOf(got) - 9) < 1e-6 && Math.Abs(((ItemCoil)got.Collectible).SpecOf(got).Breaks - N(8)) < 1, $"{ItemCoil.LengthOf(got):0.0} blocks, told {who.Told.LastOrDefault()}"); }
         }
 
+        int Recipes() => sapi.World.GridRecipes.Count(r => r.Output?.Code?.Domain == "ropewerks" && r.Enabled);
+
+        /// <summary>The same world while the mod is switched off. What is built stays as it is, and nothing of it answers.</summary>
+        IEnumerable<double> Resting()
+        {
+            yield return 1; var s = Encoding.UTF8.GetString(sapi.WorldManager.SaveGame.GetData("ropetest")).Split(' '); double N(int i) => double.Parse(s[i], CultureInfo.InvariantCulture); o = new BlockPos(int.Parse(s[0]), int.Parse(s[1]), int.Parse(s[2]), 0); var at = P(-6, 11, 0); var wheel = P(12, 6, -8);
+            Check("switched off, nothing of this mod can be crafted", Recipes() == 0, $"{Recipes()} recipes"); for (int i = 0; i < 60; i++) physics(.05f); yield return .5;
+            var chain = atlas.GetRope(Guid.Parse(s[3])); var stone = atlas.GetBody(Guid.Parse(s[5])); string Code(BlockPos p) => ba.GetBlock(p).Code.ToShortString(); string stand = string.Join(" ", new[] { at, P(-2, 1, 6), wheel }.Select(Code));
+            Check("what is built stands there, and the stone still hangs", stand == "ropewerks:winch-south ropewerks:ring-up ropewerks:cablewheel" && atlas.Ropes.Count == 2 && chain != null && Math.Abs(chain.Length - N(4)) < .05 && stone != null && Math.Abs(stone.Position.Y - N(6)) < .1, $"{stand}, {atlas.Ropes.Count} ropes, {chain?.Length:0.00} out, was {N(4):0.00}, {stone?.Position.Y - N(6):0.00} higher");
+            var who = new Guest(sapi, "idler"); Click(who, at); Click(who, wheel); bool lever = Is<WinchEntity>(at)?.Gear == 0; who.Slot.Itemstack = Coil("flax").Roll(10); Click(who, at); Click(who, wheel); var post = Set("rock-granite", 0, 0, -6); Stand(who, Mid(post, y: 0, z: 1.8)); var hands = EnumHandHandling.NotHandled; who.Slot.Itemstack.Collectible.OnHeldInteractStart(who.Slot, who.Body, Top(post), null, true, ref hands);
+            Check("no click does anything, and the coil stays a coil", lever && Is<WinchEntity>(at)?.Gear == 0 && Math.Abs(who.Rope - 10) < 1e-6 && atlas.Ropes.Count == 2 && who.Told.Count == 0, $"lever left alone {lever}, {who.Rope:0.0} blocks in the hand, {atlas.Ropes.Count} ropes, told {string.Join(" ", who.Told)}"); ba.SetBlock(0, post);
+        }
+
         IEnumerable<double> After()
         {
             yield return 1; var s = Encoding.UTF8.GetString(sapi.WorldManager.SaveGame.GetData("ropetest")).Split(' '); double N(int i) => double.Parse(s[i], CultureInfo.InvariantCulture); o = new BlockPos(int.Parse(s[0]), int.Parse(s[1]), int.Parse(s[2]), 0); var at = P(-6, 11, 0); built.Add(at); built.Add(P(-2, 1, 6)); Run(5);
