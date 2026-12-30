@@ -63,6 +63,13 @@ namespace RopeWerks
             handling = EnumHandHandling.PreventDefault;
             if (!firstEvent || (byEntity as EntityPlayer)?.Player is not { } player) return;
             bool held = RopeOf(slot.Itemstack) != null;
+            // Behind a grapnel that is out, the button hauls. With one in the other hand, it throws when held.
+            if (Behind(slot) is { } out1)
+            {
+                var controls = byEntity.Controls; if (controls.CtrlKey || controls.Sprint && !controls.TriesToMove) { if (api is ICoreServerAPI) api.ModLoader.GetModSystem<RopeSystem>().ShakeGrapnel((IServerPlayer)player, slot); return; }
+                if (blockSel == null || out1.A.Tie == RopeTie.Loose || !InReach(byEntity, blockSel)) { byEntity.Attributes.SetInt("ropeaim", 4); return; }
+            }
+            if (!held && !Ladder && ItemGrapnel.In(player)) { byEntity.Attributes.SetInt("ropeaim", blockSel != null && InReach(byEntity, blockSel) ? 3 : 1); byEntity.StartAnimation("aim"); return; }
             if (!Ladder && entitySel?.Entity is { Alive: true } target && !(target is EntityPlayer) && !(held && byEntity.Controls.Sneak)
                 && (target.WatchedAttributes.GetBool("atlasHarnessed") || blockSel == null))
             {
@@ -90,7 +97,13 @@ namespace RopeWerks
             byEntity.StartAnimation("aim");
         }
 
-        public override bool OnHeldInteractStep(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel) => !RopeSystem.Rests(api) && byEntity.Attributes.GetInt("ropeaim") > 0;
+        public override bool OnHeldInteractStep(float secondsUsed, ItemSlot slot, EntityAgent byEntity, BlockSelection blockSel, EntitySelection entitySel)
+        {
+            if (RopeSystem.Rests(api)) return false; int aim = byEntity.Attributes.GetInt("ropeaim"); if (aim == 4 && (byEntity as EntityPlayer)?.Player is IServerPlayer by) api.ModLoader.GetModSystem<RopeSystem>().HaulGrapnel(by, slot); return aim > 0;
+        }
+
+        /// <summary>The rope behind a grapnel that is out there, if this is the coil it came from.</summary>
+        IRope Behind(ItemSlot slot) => RopeOf(slot?.Itemstack) is { } id && api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) && (raw as IAtlasPhysicsApi)?.GetRope(id) is { } r && Fluke.Has(r, false) ? r : null;
 
         bool InReach(EntityAgent by, BlockSelection sel)
         {
@@ -112,17 +125,19 @@ namespace RopeWerks
             if (RopeSystem.Rests(api)) return;
             int aim = byEntity.Attributes.GetInt("ropeaim"); if (aim == 0) return;
             byEntity.Attributes.SetInt("ropeaim", 0); byEntity.StopAnimation("aim");
-            if ((byEntity as EntityPlayer)?.Player is not IServerPlayer player) return;
-            if (secondsUsed < ThrowAfter) { if (aim == 2 && blockSel != null) api.ModLoader.GetModSystem<RopeSystem>().Tie(player, slot, blockSel); return; }
+            if ((byEntity as EntityPlayer)?.Player is not IServerPlayer player || aim == 4) return;
+            if (secondsUsed < ThrowAfter) { if (aim is 2 or 3 && blockSel != null) api.ModLoader.GetModSystem<RopeSystem>().Tie(player, slot, blockSel); return; }
             byEntity.StartAnimation("throw");
-            api.ModLoader.GetModSystem<RopeSystem>().Throw(player, slot, Math.Min(1, .35 + secondsUsed * .5));
+            double how = Math.Min(1, .35 + secondsUsed * .5); if (RopeOf(slot.Itemstack) == null) api.ModLoader.GetModSystem<RopeSystem>().ThrowGrapnel(player, slot, how); else api.ModLoader.GetModSystem<RopeSystem>().Throw(player, slot, how);
         }
 
         public override WorldInteraction[] GetHeldInteractionHelp(ItemSlot inSlot)
         {
             if (RopeSystem.Rests(api)) return base.GetHeldInteractionHelp(inSlot);
             var list = new List<WorldInteraction> { new() { ActionLangCode = Ladder ? "ropewerks:help-hang" : RopeOf(inSlot.Itemstack) == null ? "ropewerks:help-tie" : "ropewerks:help-tie-other", MouseButton = EnumMouseButton.Right } };
-            if (RopeOf(inSlot.Itemstack) != null) list.Add(new() { ActionLangCode = "ropewerks:help-throw", MouseButton = EnumMouseButton.Right });
+            if (Behind(inSlot) is { } b) { list.Clear(); list.Add(new() { ActionLangCode = "ropewerks:grapnel-help-haul", MouseButton = EnumMouseButton.Right }); if (b.A.Tie != RopeTie.Loose) list.Add(new() { ActionLangCode = "ropewerks:grapnel-help-shake", MouseButton = EnumMouseButton.Right, HotKeyCode = "ctrl" }); }
+            else if (RopeOf(inSlot.Itemstack) == null && !Ladder && ItemGrapnel.In((api as ICoreClientAPI)?.World.Player)) list.Add(new() { ActionLangCode = "ropewerks:grapnel-help-throw", MouseButton = EnumMouseButton.Right });
+            else if (RopeOf(inSlot.Itemstack) != null) list.Add(new() { ActionLangCode = "ropewerks:help-throw", MouseButton = EnumMouseButton.Right });
             list.AddRange(base.GetHeldInteractionHelp(inSlot) ?? Array.Empty<WorldInteraction>());
             return list.ToArray();
         }

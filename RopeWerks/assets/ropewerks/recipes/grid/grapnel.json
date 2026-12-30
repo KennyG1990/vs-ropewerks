@@ -1,0 +1,30 @@
+[
+ {
+  "ingredientPattern": "IRI,IHI",
+  "width": 3,
+  "height": 2,
+  "ingredients": {
+   "I": {
+    "type": "item",
+    "code": "game:rod-iron"
+   },
+   "R": {
+    "type": "block",
+    "code": "ring-up"
+   },
+   "H": {
+    "type": "item",
+    "tags": [
+     "tool-hammer"
+    ],
+    "isTool": true,
+    "toolDurabilityCost": 6
+   }
+  },
+  "output": {
+   "type": "item",
+   "code": "grapnel",
+   "quantity": 1
+  }
+ }
+]
