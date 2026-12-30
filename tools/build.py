@@ -1,7 +1,7 @@
 """Compile Atlas Core, RopeWerks and the test robot, and pack them. What has not changed since last time is not compiled again.
 Results land in run/ (Git ignores it): run/dist/RopeWerks_VERSION.zip is what players get, run/test/ropewerks-robot.zip only ever goes onto a test server.
 Atlas Core is taken from the vs-atlas-core folder beside this one, or from ATLAS_CORE."""
-import hashlib, io, json, os, subprocess, sys, tarfile, zipfile
+import hashlib, io, json, os, shutil, subprocess, sys, tarfile, zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -36,7 +36,10 @@ def compile_mod(name, root, refs, strict=False, work=None):
   </PropertyGroup>
   <ItemGroup><Compile Include="{src}\\**\\*.cs" />{"".join(f'<Reference Include="{r}" Private="false" />' for r in refs)}</ItemGroup>
 </Project>""", "utf-8")
-    r = subprocess.run(["dotnet", "build", str(d), "-c", "Release", "-o", str(out), "--nologo", "-v", "q", "-p:UseSharedCompilation=false", "-nodeReuse:false", *(["-warnaserror"] if strict else [])], capture_output=True, text=True, creationflags=IDLE)
+    # Compiling leaves folders behind wherever TEMP is. Here they go with it.
+    tmp = WORK / f"tmp-{os.getpid()}"; tmp.mkdir(exist_ok=True)
+    try: r = subprocess.run(["dotnet", "build", str(d), "-c", "Release", "-o", str(out), "--nologo", "-v", "q", "-p:UseSharedCompilation=false", "-nodeReuse:false", *(["-warnaserror"] if strict else [])], capture_output=True, text=True, creationflags=IDLE, env={**os.environ, "TEMP": str(tmp), "TMP": str(tmp)})
+    finally: shutil.rmtree(tmp, ignore_errors=True)
     if r.returncode: sys.exit(f"{name} does not compile\n" + "\n".join(sorted({l.strip()[:300] for l in r.stdout.splitlines() if "error" in l or "warn" in l}) or [r.stdout, r.stderr]))
     mark.write_text(seen.hexdigest()); print(f"compiled {name} {raw}", flush=True)
     return dll
@@ -73,16 +76,20 @@ def build():
 
 def before(tag):
     """The same for a version that is out already, from the history of this repository, with the Atlas Core it asked for and the small mod that builds a world with it."""
-    root = REPO / "run/before" / tag
-    def source(repo, tag, to):
-        if (to / "ready").exists(): return
-        to.mkdir(parents=True, exist_ok=True); tar = subprocess.run(["git", "-C", str(repo), "archive", tag], capture_output=True)
+    root = REPO / "run/before" / tag; done, mark = [root / "atlasphysics.zip", root / f"RopeWerks_{tag[1:]}.zip", root / "rope-old.zip"], root / "made-from"; seen = hashlib.sha256(tag.encode())
+    for f in [Path(__file__), *sorted((REPO / "tests/RopeOld").rglob("*"))]: seen.update(f.read_bytes() if f.is_file() else b"")
+    if mark.exists() and mark.read_text() == seen.hexdigest() and all(z.exists() for z in done): return done
+    for d in ("ropes", "atlas", "build"): shutil.rmtree(root / d, ignore_errors=True)
+    def source(repo, tag, to, *what):
+        to.mkdir(parents=True, exist_ok=True); tar = subprocess.run(["git", "-C", str(repo), "archive", tag, *what], capture_output=True)
         if tar.returncode: sys.exit(f"{repo.name} has no {tag} here. git fetch --tags brings it.")
         with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as t: t.extractall(to, filter="data")
-        (to / "ready").touch()
-    source(REPO, tag, root / "ropes"); mod = root / "ropes/RopeWerks"; needs = "v" + info(mod)["dependencies"]["atlasphysics"]; source(ATLAS.parent, needs, root / "atlas"); core = root / "atlas/AtlasCore"; work = root / "build"
+    source(REPO, tag, root / "ropes", "RopeWerks", "LICENSE"); mod = root / "ropes/RopeWerks"; needs = "v" + info(mod)["dependencies"]["atlasphysics"]; source(ATLAS.parent, needs, root / "atlas", "AtlasCore", "LICENSE"); core = root / "atlas/AtlasCore"; work = root / "build"
     atlas = compile_mod("AtlasCore", core, API[:2] + API[3:] + MORE + LIBS, work=work); ropes = compile_mod("RopeWerks", mod, API + [atlas], work=work); maker = compile_mod("RopeOld", REPO / "tests/RopeOld", API + MORE + [atlas, ropes], work=work)
-    return [pack(root / "atlasphysics.zip", core, atlas), pack(root / f"RopeWerks_{info(mod)['version']}.zip", mod, ropes), pack(root / "rope-old.zip", REPO / "tests/RopeOld", maker)]
+    for z, of, dll in zip(done, (core, mod, REPO / "tests/RopeOld"), (atlas, ropes, maker)): pack(z, of, dll)
+    # Three ZIPs are all that anybody needs from here on. The sources are in the history.
+    for d in ("ropes", "atlas", "build"): shutil.rmtree(root / d, ignore_errors=True)
+    mark.write_text(seen.hexdigest()); return done
 
 
 if __name__ == "__main__":
