@@ -405,7 +405,9 @@ namespace RopeWerks
         }
 
         /// <summary>Tied at both ends to places that do not come nearer, however hard somebody pulls. The cables of a rope bridge are its own affair: how long they are, the whole bridge decides.</summary>
-        bool Fixed(IRope r) => r.A.Tie is RopeTie.World or RopeTie.Body && r.B.Tie is RopeTie.World or RopeTie.Body && !r.Spec.Straight && !OnWinch(r) && !HasMovableBody(r) && !Atlas.Spans.Any(s => s.LeftRopeId == r.Id || s.RightRopeId == r.Id);
+        bool Fixed(IRope r) => r.A.Tie is RopeTie.World or RopeTie.Body && r.B.Tie is RopeTie.World or RopeTie.Body && !r.Spec.Straight && !OnWinch(r) && !HasMovableBody(r) && BridgeOf(r) == null;
+        /// <summary>The bridge whose cable a rope is. Null for every other rope.</summary>
+        ISpan BridgeOf(IRope r) => Atlas.Spans.FirstOrDefault(s => s.LeftRopeId == r.Id || s.RightRopeId == r.Id);
 
         /// <summary>
         /// A harness belongs to whoever put it on, and to their group. The animal says so in its watched attributes, without a reference to the mod that harnesses it:
@@ -760,7 +762,10 @@ namespace RopeWerks
                     if (OnWinch(r)) { long told0 = sapi.World.ElapsedMilliseconds; if (told0 - (lastTold.TryGetValue(by.PlayerUID, out var t9) ? t9 : 0) > 900) { lastTold[by.PlayerUID] = told0; Tell(by, "winch-use"); } return; }
                     long now = sapi.World.ElapsedMilliseconds, was = lastPull.TryGetValue(by.PlayerUID, out var w) ? w : 0; if (now - was < 60) return;
                     lastPull[by.PlayerUID] = now;
-                    if (!m.EndB)
+                    // Whoever pulls at one knot of a bridge changes all of it, so they need the right on every bank. It has no coil lying at one end, and it knows its cables by their ends: they stay as they are.
+                    var bridge = BridgeOf(r);
+                    if (bridge != null && new[] { bridge.ALeft, bridge.ARight, bridge.BLeft, bridge.BRight }.Any(e => e is { Tie: RopeTie.World, Cell: { } bank } && !sapi.World.Claims.TryAccess(by, bank, EnumBlockAccessFlags.Use))) return;
+                    if (!m.EndB && bridge == null)
                     {
                         if (r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
                         if (r.Full - r.Length > .3) { Tell(by, "other-end"); return; }           // the coil lies at the other knot
