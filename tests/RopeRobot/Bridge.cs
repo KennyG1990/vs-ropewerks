@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using AtlasCore.Api;
+using RopeWerks;
+using Vintagestory.API.Common;
+using Vintagestory.API.Common.Entities;
+using Vintagestory.API.MathTools;
+
+namespace RopeRobot
+{
+    public sealed partial class Robot
+    {
+        // ------------------------------------------------------------ a drawbridge that another mod opens and shuts
+
+        const string Wall = "stonebricks-granite";
+        /// <summary>A drawbridge high up: hinge row, seven blocks of deck, two rows of counterweight over a pit, a winch above.</summary>
+        (BlockPos Hinge, BlockPos Winch) Bridge(int y, params int[] rows)
+        {
+            for (int k = -1; k <= 4; k++) { Set(Wall, -5, -3, y - 1, y, k, k); if (k is -1 or 4) { Set(Wall, -2, y, k); Set(Wall, -1, y, k); Set(Wall, 0, y, k); } for (int j = 5; j <= 8; j++) Set(Wall, -1, y + j, k); if (k is -1 or 4) for (int j = 1; j <= 4; j++) Set(Wall, -1, y + j, k); }
+            for (int k = 0; k < 4; k++) { Set("ropewerks:hinge-east", 0, y, k); for (int i = 1; i <= 7; i++) Set("plankslab-walnut-down-free", i, y, k); Set(Wall, -1, y, k); Set(Wall, -2, y, k); }
+            BlockPos first = null; foreach (int row in rows.Length > 0 ? rows : new[] { 1 }) { var at = Hoist(y, row); first ??= at; } return (P(0, y, 1), first);
+        }
+
+        BlockPos Hoist(int y, int row)
+        {
+            var at = Set("ropewerks:winch-east", -1, y + 9, row); var who = new Guest(sapi, "keeper" + Guests.All.Count, Coil("iron").Roll(20)); Click(who, at); var w = Is<WinchEntity>(at); var r = w.Rope; var end = r.B; var drum = r.PointAt(r.Length); atlas.RemoveRope(r.Id); var cell = P(7, y, row); var knot = Mid(cell, y: .54);
+            r = atlas.AddRope(r.Spec, RopeEnd.ToWorld(knot, cell), end, knot.DistanceTo(drum) + .2, r.Full, new[] { knot, drum }); r.Note = WinchEntity.Mark; w.Brake(true); return at;
+        }
+
+        IEnumerable<double> Bridges()
+        {
+            yield return .05; var shut = (System.Func<BlockPos, string>)sapi.ObjectCache["ropewerks.bridge.shut"]; var open = (System.Func<BlockPos, string>)sapi.ObjectCache["ropewerks.bridge.open"]; var state = (System.Func<BlockPos, string[]>)sapi.ObjectCache["ropewerks.bridge.state"]; var stop = (System.Func<BlockPos, bool, string>)sapi.ObjectCache["ropewerks.bridge.stop"];
+            var (hinge, winch) = Bridge(12); yield return .3; stop(hinge, true); double Up() => atlas.GetAllBodies().FirstOrDefault(b => b.Name == "bridge") is { } d && d.DirectionToWorld(new Vec3d(1, 0, 0)) is var e ? Math.Atan2(e.Y, e.X) * GameMath.RAD2DEG : 0;
+            IEnumerable<double> Until(System.Func<bool> done, double seconds) { double t0 = clock; while (!done() && clock - t0 < seconds) { Run(.5); yield return .02; } }
+            string err = shut(hinge); foreach (var w in Until(() => Up() > 20, 20)) yield return w; double alone = Up(); var said = state(hinge); Check("shut from afar with no shaft and nobody at the crank, it does not move, and it says why", alone < 2 && (err != null || said[0] == "stuck"), $"{alone:0} degrees after 20 s, answer '{err}', state {said[0]}, {said[1]}");
+            // Somebody who can turn a crank comes and stands beside it.
+            EntityAgent Villager(double x, double y, double z) { var type = sapi.World.EntityTypes.First(t => t.Code.Path.StartsWith("villager")); var e = (EntityAgent)sapi.World.ClassRegistry.CreateEntity(type); e.Pos.SetPos(x, y, z); e.PositionBeforeFalling.Set(e.Pos.XYZ); sapi.World.SpawnEntity(e); return e; }
+            var man = Villager(winch.X - .4, winch.Y, winch.Z + 1.5); yield return .5;
+            shut(hinge); foreach (var w in Until(() => state(hinge)[0] is "up" or "none", 200)) yield return w; said = state(hinge); Check("with a villager at the crank it goes up", said[0] == "up" && Up() > 70, $"{Up():0} degrees after {clock:0} s, {said[0]} {said[1]}, the chain pulls {Is<WinchEntity>(winch).Rope.Tension:0} N, the villager stands {man.Pos.DistanceTo(Mid(winch)):0.0} away"); man.Die(EnumDespawnReason.Removed); yield return .3; { var d = atlas.GetAllBodies().First(b => b.Name == "bridge"); var c = d.WorldToLocal(d.Position); Log(FormattableString.Invariant($"the bridge weighs {d.Mass:0} kg, its middle lies {c.X - .5:0.00} in front of the hinge and {c.Y - .5:0.00} above it")); }
+            err = open(hinge); var way = new StringBuilder(); foreach (var w in Until(() => { var c = Is<WinchEntity>(winch).Rope; var d = atlas.GetAllBodies().FirstOrDefault(b => b.Name == "bridge"); way.Append(FormattableString.Invariant($" {Up():0.0}/{c.Length:0.00}/{c.Tension:0}/{(d?.IsSleeping == true ? "asleep" : "")}")); return state(hinge)[0] is "down" or "stuck"; }, 60)) yield return w; if (Environment.GetEnvironmentVariable("ROPE_TRACE") == "1") Log("trace" + way); for (int i = 0; i < 40 && atlas.GetAllBodies().Count > 0; i++) { Run(.2); yield return .05; } said = state(hinge); Check("opened from afar it comes down by its own weight, with nobody there, and is blocks again", err == null && said[0] == "down" && atlas.GetAllBodies().Count == 0 && Code(P(7, 12, 2)).StartsWith("game:plankslab"), $"{said[0]} {said[1]}, {atlas.GetAllBodies().Count} bodies, {Code(P(7, 12, 2))}");
+            Shaft(winch, 10); for (int i = 0; i < 80 && Is<WinchEntity>(winch).Power.Turns < 5; i++) yield return .1; err = shut(winch); for (int i = 0; i < 400 && state(winch)[0] != "up"; i++) { Run(.2); yield return .03; } said = state(winch); Check("with a shaft on the winch nobody has to be there", err == null && said[0] == "up", $"{Up():0} degrees, {said[0]} {said[1]}, {Is<WinchEntity>(winch).Power.Turns:0} turns a minute"); Clear(); Tidy();
+            // Two winches, and a crank hand at one of them only: when the bridge is up, it is up for both.
+            (hinge, winch) = Bridge(12, 0, 3); yield return .3; stop(hinge, true); man = Villager(winch.X + .3, winch.Y, winch.Z - .5); yield return .5; double far = man.Pos.DistanceTo(Mid(P(-1, 21, 3))); shut(hinge); foreach (var w in Until(() => Up() > 74 && state(hinge)[0] is "up" or "none", 120)) yield return w; said = state(hinge); Check("with two winches and somebody at one of them it is up when it is up", far > 2.5 && Up() > 70 && said[0] == "up", $"{Up():0} degrees, {said[0]} {said[1]}, the other winch is {far:0.0} away from the villager"); man.Die(EnumDespawnReason.Removed);
+        }
+
+        // ------------------------------------------------------------ what rings cost while nothing happens
+
+        IEnumerable<double> Costs()
+        {
+            yield return .05; // The best of many short rounds: what other programs take of the processor meanwhile is not what a look costs. And a second to warm up, as a server has long behind it.
+            double cost = 0; IEnumerable<double> Look(IEnumerable<BlockPos> rings) { var all = rings.Select(p => Tick(ba.GetBlockEntity(p), "Watch")).ToList(); double Round(int looks) { var w = Stopwatch.StartNew(); for (int n = 0; n < looks; n++) foreach (var a in all) a(.2f); return w.Elapsed.TotalMilliseconds * 1000 / (looks * all.Count); } for (int i = 0; i < 10; i++) { Round(100); yield return .1; } cost = 1e9; for (int i = 0; i < 40; i++) cost = Math.Min(cost, Round(20)); }
+            Set("planks-oak-ud", 0, 0, 0, 7, -8, 8); var wall = new List<BlockPos>(); for (int z = -8; z <= 8; z += 2) for (int y = 1; y <= 7; y += 2) wall.Add(Set("ropewerks:ring-east", 1, y, z)); yield return .3; foreach (var w in Look(wall)) yield return w; double fixedTo = cost; Tidy();
+            Set("planks-oak-ud", 0, 3, 0, 3, 0, 3); var basket = new List<BlockPos> { Set("ropewerks:ring-up", 0, 4, 0), Set("ropewerks:ring-up", 3, 4, 3) }; yield return .3; foreach (var w in Look(basket)) yield return w; double lies = cost; for (int i = 0; i < 30; i++) atlas.AddRope(Coil("flax").Spec, RopeEnd.ToWorld(Mid(P(10, 0, i - 15)), P(10, 0, i - 15)), RopeEnd.Loose(), 3, 3); Run(.1); foreach (var w in Look(basket)) yield return w; double among = cost;
+            Check("a ring that has nothing to do costs next to nothing", fixedTo < 3 && lies < 3 && among < 6, $"{fixedTo:0.0} microseconds a look in a wall, {lies:0.0} on a basket of 64 blocks, {among:0.0} with thirty ropes about");
+        }
+
+        // ------------------------------------------------------------ through a restart
+
+        IEnumerable<double> Before()
+        {
+            yield return .05; Set("rock-granite", -6, -6, 0, 10, 0, 0); var at = Set("ropewerks:winch-south", -6, 11, 0); yield return .3; var who = new Guest(sapi, "saver", Coil("iron").Roll(25)); Click(who, at); var w = Is<WinchEntity>(at); var chain = w.Rope; w.Set(3); var stone = Load(chain.PointAt(0), "rock-granite"); atlas.TieRope(chain.Id, false, TopOf(stone)); atlas.SetRopeLength(chain.Id, 6, 25); Run(10);
+            var raft = Raft(0, 3, (0, 1, 0, "game:rock-granite")); Place(raft, raft.Position.AddCopy(4, 0, 0)); Run(3); who.Bar[0].Itemstack = Coil("flax").Roll(12); Stand(who, raft.LocalToWorld(new Vec3d(.5, 1, -2.5))); foreach (int z in new[] { -2, 2 }) { ropes.Tie(who.Player, who.Slot, Top(atlas.LivePos(raft.Id, 0, 0, z))); if (z < 0) foreach (var (x, y) in new[] { (2.5, -1.5), (2.5, 2), (.5, 3.5) }) Walk(who, raft.LocalToWorld(new Vec3d(x, 1, y))); } var lash = atlas.Ropes.First(r => r.Id != chain.Id); Run(2);
+            var ring = Set("rock-granite", -2, 0, 6); Set("ropewerks:ring-up", -2, 1, 6); Is<RingEntity>(P(-2, 1, 6)).OwnerUid = "saver"; Is<RingEntity>(P(-2, 1, 6)).MarkDirty();
+            Check("before the restart a stone hangs on a winch, and a box is tied down", chain.B.Tie == RopeTie.World && lash.Guides.Count == 2, $"{chain.Length:0.00} out, {lash.Guides.Count} bends");
+            sapi.WorldManager.SaveGame.StoreData("ropetest", Encoding.UTF8.GetBytes(string.Join(" ", new object[] { o.X, o.Y, o.Z, chain.Id, chain.Length, stone.Id, stone.Position.Y, lash.Id, lash.Length, raft.Id }.Select(v => string.Format(CultureInfo.InvariantCulture, "{0:R}", v is double ? v : v.ToString()))))); yield return .3;
+        }
+
+        IEnumerable<double> After()
+        {
+            yield return 1; var s = Encoding.UTF8.GetString(sapi.WorldManager.SaveGame.GetData("ropetest")).Split(' '); double N(int i) => double.Parse(s[i], CultureInfo.InvariantCulture); o = new BlockPos(int.Parse(s[0]), int.Parse(s[1]), int.Parse(s[2]), 0); var at = P(-6, 11, 0); built.Add(at); built.Add(P(-2, 1, 6)); Run(5);
+            var chain = atlas.GetRope(Guid.Parse(s[3])); var stone = atlas.GetBody(Guid.Parse(s[5])); var w = Is<WinchEntity>(at); Check("after a restart the stone hangs where it hung, on the same winch with the same lever and screw", chain != null && stone != null && w?.Rope?.Id == chain.Id && w.Gear == 0 && w.Notch == 3 && Math.Abs(chain.Length - N(4)) < .05 && Math.Abs(stone.Position.Y - N(6)) < .1 && Math.Abs(chain.Full - 25) < 1e-6, $"{chain?.Length:0.00} out, was {N(4):0.00}, gear {w?.Gear}, screw {w?.Notch}, {stone?.Position.Y - N(6):0.00} higher");
+            var lash = atlas.GetRope(Guid.Parse(s[7])); var raft = atlas.GetBody(Guid.Parse(s[9])); Check("the box is still tied down, with the same bends and nothing pulled tighter", lash != null && raft != null && lash.Guides.Count == 2 && Math.Abs(lash.Length - N(8)) < .05 && HookOps.HasToken(lash.Note, "lash:1") && lash.Tension < 200, $"{lash?.Guides.Count} bends, {lash?.Length:0.00} long, was {N(8):0.00}, pulls {lash?.Tension:0} N, note {lash?.Note}");
+            Check("nothing is there twice, and the ring still knows whose it is", atlas.Ropes.Count == 2 && atlas.GetAllBodies().Count == 2 && Is<RingEntity>(P(-2, 1, 6))?.OwnerUid == "saver", $"{atlas.Ropes.Count} ropes, {atlas.GetAllBodies().Count} bodies, ring of {Is<RingEntity>(P(-2, 1, 6))?.OwnerUid}");
+            var who = new Guest(sapi, "later"); if (w != null) { double was = chain.Length; Click(who, at); Run(1); Click(who, at); Check("and the winch still works", chain.Length > was + .5 && w.Gear == 0, $"let out {chain.Length - was:0.0}"); }
+        }
+    }
+}

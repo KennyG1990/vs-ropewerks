@@ -1,0 +1,1 @@
+{ "type": "code", "modid": "ropehands", "name": "Rope Hands", "version": "0.0.1", "authors": ["Moshine"], "description": "Test only: a player who ties, winches and raises a drawbridge with keys and mouse.", "side": "Universal", "dependencies": { "game": "1.22.8", "ropewerks": "" } }
