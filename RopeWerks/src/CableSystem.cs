@@ -97,20 +97,29 @@ namespace RopeWerks
         /// <summary>Into the bag, and what does not fit in there onto the ground. The game says yes already when only a part of it went in.</summary>
         void Give(ItemStack s, IServerPlayer to, Vec3d at) { if (s == null || s.StackSize <= 0) return; to?.InventoryManager.TryGiveItemstack(s, true); if (s.StackSize > 0) sapi.World.SpawnItemEntity(s, at); }
 
-        /// <summary>Takes a line down. Rope and buckets go to whoever does it, or fall where they are. What hangs where nobody is would be lost there: it falls where it came down.</summary>
+        /// <summary>
+        /// Takes a line down. Rope and buckets go to whoever does it. Otherwise each bucket falls where it hangs, and the rope at the wheel that stands on claimed land, for on free land anybody can break a wheel. Without such a wheel it falls where the line broke.
+        /// What falls where nobody is lies there when somebody comes.
+        /// </summary>
         public void TakeDown(Cable line, IServerPlayer to = null, Vec3d where = null)
         {
-            if (!lines.Remove(line.Id, out var run)) return; bool Loaded(Vec3d p) => sapi.World.BlockAccessor.GetChunkAtBlockPos(p.AsBlockPos) != null; where = to?.Entity.Pos.XYZ ?? new[] { where }.Concat(line.Stands).FirstOrDefault(p => p != null && Loaded(p)) ?? line.Stands[0];
+            if (!lines.Remove(line.Id, out var run)) return; bool Loaded(Vec3d p) => sapi.World.BlockAccessor.GetChunkAtBlockPos(p.AsBlockPos) != null; bool Owned(Vec3d p) => sapi.World.Claims.Get(CellOf(p)) is { Length: > 0 };
+            where = to?.Entity.Pos.XYZ ?? new[] { line.Stands[0], line.Stands[^1] }.OrderByDescending(p => p.Equals(where)).FirstOrDefault(Owned) ?? where ?? line.Stands.FirstOrDefault(Loaded) ?? line.Stands[0];
+            void Down(ItemStack s, Vec3d at) { if (Loaded(at)) Give(s, to, at); else if (to != null) Give(s, to, where); else boxes.Falls(at.AsBlockPos, s); }
             foreach (int end in new[] { 0, line.Stands.Length - 1 }) if (Shaft(line, end) is { } shaft) shaft.Pull = 0;
-            foreach (var b in line.Buckets) { var at = line.Place(line.Now(b), out _).Add(0, -.8, 0); if (!Loaded(at)) at = where; Give(BucketItem(), to, at); foreach (var s in Read(b.Goods)) Give(s, to, at); }
-            if (line.Rope > .5 && sapi.World.GetItem(new AssetLocation(line.Kind)) is ItemCoil coil) for (double left = line.Rope; left > .05; left -= ItemCoil.Longest) Give(coil.Roll(Math.Min(left, ItemCoil.Longest), line.Strands), to, where.AddCopy(0, .2, 0));
+            foreach (var b in line.Buckets) { var at = line.Place(line.Now(b), out _).Add(0, -.8, 0); Down(BucketItem(), at); foreach (var s in Read(b.Goods)) Down(s, at); }
+            if (line.Rope > .5 && sapi.World.GetItem(new AssetLocation(line.Kind)) is ItemCoil coil) for (double left = line.Rope; left > .05; left -= ItemCoil.Longest) Down(coil.Roll(Math.Min(left, ItemCoil.Longest), line.Strands), where.AddCopy(0, .2, 0));
             Send(run, new CableNews { Id = line.Id });
         }
 
         ItemStack BucketItem() => sapi.World.GetItem(new AssetLocation("ropewerks:cablebucket")) is { } i ? new ItemStack(i) : null;
 
-        /// <summary>Somebody takes a line down by hand and gets all that hangs on it. For that both of its wheels have to be theirs to use: what goes round comes from one end and belongs at the other.</summary>
-        public void Fetch(Cable line, IServerPlayer by) { foreach (var end in new[] { line.Stands[0], line.Stands[^1] }) if (!sapi.World.Claims.TryAccess(by, CellOf(end), EnumBlockAccessFlags.Use)) return; TakeDown(line, by); }
+        /// <summary>A line belongs to whoever may use both of its wheels: what goes round comes from one end and belongs at the other. Says so to anybody else.</summary>
+        public bool MayRun(Cable line, IServerPlayer by) => new[] { line.Stands[0], line.Stands[^1] }.All(end => sapi.World.Claims.TryAccess(by, CellOf(end), EnumBlockAccessFlags.Use));
+        /// <summary>Whether somebody may reach into a line at a place. On claimed land that is for its owner to say. Over free land it is for whoever the line belongs to.</summary>
+        public bool MayTouch(Cable line, IServerPlayer by, BlockPos at) => sapi.World.Claims.TryAccess(by, at, EnumBlockAccessFlags.Use) && (sapi.World.Claims.Get(at) is { Length: > 0 } || MayRun(line, by));
+        /// <summary>Somebody takes a line down by hand and gets all that hangs on it.</summary>
+        public void Fetch(Cable line, IServerPlayer by) { if (MayRun(line, by)) TakeDown(line, by); }
 
         /// <summary>A wheel is gone, and the line comes down with it. Without a saddle the rope hangs from its neighbours.</summary>
         public void StandGone(BlockPos p)
@@ -273,7 +282,7 @@ namespace RopeWerks
         void Do(IServerPlayer by, CableDeed m)
         {
             if (by.Entity?.Alive != true || !lines.TryGetValue(m.Line, out var r) || !double.IsFinite(m.At)) return; var line = r.Line; var at = line.Place(m.At, out _); var slot = by.InventoryManager.ActiveHotbarSlot; void Tell(string key) => by.SendIngameError("ropewerks-" + key, Lang.GetL(by.LanguageCode, "ropewerks:" + key));
-            if (at.DistanceTo(by.Entity.Pos.XYZ.Add(0, by.Entity.LocalEyePos.Y, 0)) > RopeSystem.Reach + 2 || !sapi.World.Claims.TryAccess(by, CellOf(at), EnumBlockAccessFlags.Use)) return; double Far(CableBucket b) { double d = Math.Abs(line.Now(b) - line.Around(m.At)); return Math.Min(d, line.Loop - d); }
+            if (at.DistanceTo(by.Entity.Pos.XYZ.Add(0, by.Entity.LocalEyePos.Y, 0)) > RopeSystem.Reach + 2 || !MayTouch(line, by, CellOf(at))) return; double Far(CableBucket b) { double d = Math.Abs(line.Now(b) - line.Around(m.At)); return Math.Min(d, line.Loop - d); }
             if (m.What == CableAct.Clamp)
             {
                 if (slot?.Itemstack?.Collectible.Code.Path != "cablebucket") return; if (line.Buckets.Any(b => Far(b) < Cable.Closest)) { Tell("cable-too-close"); return; }
@@ -285,6 +294,7 @@ namespace RopeWerks
                 case CableAct.Unclamp:
                     line.Buckets.Remove(near); line.Weigh(); foreach (var s in goods.Append(BucketItem())) Give(s, by, by.Entity.Pos.XYZ); r.Dirty = true; break;
                 case CableAct.Put when slot is { Empty: false }:
+                    if (ItemCoil.RopeOf(slot.Itemstack) != null) { Tell("cable-bucket-tied"); return; }
                     var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!CableBoxes.Into(sapi.World, goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(line, near, goods); r.Dirty = true; break;
                 case CableAct.Take when goods.Count > 0:
                     var last = goods[^1]; goods.RemoveAt(goods.Count - 1); Give(last, by, by.Entity.Pos.XYZ); Fill(line, near, goods); r.Dirty = true; break;
