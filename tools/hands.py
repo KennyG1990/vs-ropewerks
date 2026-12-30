@@ -4,7 +4,13 @@ Pictures and logs stay in run/hands."""
 import importlib.util, json, os, re, shutil, subprocess, sys, threading, time, uuid, zipfile
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; ROOT = REPO.parent / "vs-live"; T = REPO / "run/hands"; T.mkdir(parents=True, exist_ok=True); GAME = Path(os.environ["APPDATA"]) / "Vintagestory"
-part, zips = sys.argv[1], [Path(z) for z in sys.argv[2:]]; tag = uuid.uuid4().hex[:6]; run = T / f"{part.replace(',', '-')}-{tag}"; mods = run / "data/Mods"; shots = run / "shots"; mods.mkdir(parents=True); shots.mkdir()
+part, zips = sys.argv[1], [Path(z) for z in sys.argv[2:]]; tag = uuid.uuid4().hex[:6]; run = T / f"{part.replace(',', '-')}-{tag}"; mods = run / "data/Mods"; shots = run / "shots"; mods.mkdir(parents=True); shots.mkdir(); (run / "tmp").mkdir()
+def tidy(bad):
+    """The pictures stay, and the logs of a run that failed. The mods that the game unpacks are 650 files a run. With KEEP=1 all of it stays."""
+    if os.environ.get("KEEP"): return
+    if bad and (run / "data/Logs").exists(): shutil.copytree(run / "data/Logs", run / "logs")
+    for f in run.iterdir():
+        if f.name not in ("shots", "logs"): shutil.rmtree(f, ignore_errors=True) if f.is_dir() else f.unlink(missing_ok=True)
 
 obj = T / "obj"; obj.mkdir(exist_ok=True); rope = next(z for z in zips if "rope" in z.name.lower()); atlas = next(z for z in zips if "atlas" in z.name.lower()); lib = run / "lib"; lib.mkdir()
 for z in (rope, atlas):
@@ -12,15 +18,15 @@ for z in (rope, atlas):
 refs = [GAME / "VintagestoryAPI.dll", GAME / "VintagestoryLib.dll", GAME / "Mods/VSSurvivalMod.dll", GAME / "Mods/VSEssentials.dll", GAME / "Lib/0Harmony.dll", GAME / "Lib/OpenTK.Graphics.dll", GAME / "Lib/OpenTK.Mathematics.dll", GAME / "Lib/protobuf-net.dll", *lib.glob("*.dll")]
 (obj / "RopeHands.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><AssemblyName>RopeHands</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><GenerateDependencyFile>false</GenerateDependencyFile></PropertyGroup>
 <ItemGroup><Compile Include="{REPO / 'tests/RopeHands'}\\*.cs" />{"".join(f'<Reference Include="{r}" Private="false" />' for r in refs)}</ItemGroup></Project>""", "utf-8")
-b = subprocess.run(["dotnet", "build", str(obj), "-c", "Release", "-o", str(obj / "out"), "-v", "q", "-nologo"], capture_output=True, text=True)
-if b.returncode: sys.exit("\n".join(sorted({l for l in b.stdout.splitlines() if "error" in l})[:20]))
-if part == "build": print("BUILT"); shutil.rmtree(run); sys.exit()
+b = subprocess.run(["dotnet", "build", str(obj), "-c", "Release", "-o", str(obj / "out"), "-v", "q", "-nologo"], capture_output=True, text=True, env={**os.environ, "TEMP": str(run / "tmp"), "TMP": str(run / "tmp")})
+if b.returncode: shutil.rmtree(run, ignore_errors=True); sys.exit("\n".join(sorted({l for l in b.stdout.splitlines() if "error" in l})[:20]))
+if part == "build": print("BUILT"); shutil.rmtree(run, ignore_errors=True); sys.exit()
 with zipfile.ZipFile(mods / "ropehands.zip", "w") as f: f.write(obj / "out/RopeHands.dll", "RopeHands.dll"); f.write(REPO / "tests/RopeHands/modinfo.json", "modinfo.json")
 for z in zips:
     shutil.copyfile(z, mods / z.name)
     try: bad = zipfile.ZipFile(mods / z.name).testzip()
     except zipfile.BadZipFile as e: bad = e
-    if bad: sys.exit(f"FAIL {z.name} is damaged ({bad}). Was it being built just now?")
+    if bad: shutil.rmtree(run, ignore_errors=True); sys.exit(f"FAIL {z.name} is damaged ({bad}). Was it being built just now?")
 
 os.environ["VSLIVE_API_PORT"] = os.environ.get("CLIENT_PORT", "47830"); sys.dont_write_bytecode = True; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8"))
 import test as h
@@ -33,7 +39,7 @@ def shot(to):
         except Exception as e: why = e; time.sleep(2)
     print(f"NO PICTURE {to.name}: {why}", flush=True)
 blank = run / "blank"; (blank / "assets/ropeblank/lang").mkdir(parents=True); (blank / "assets/ropeblank/lang/en.json").write_text("{}"); (blank / "modinfo.json").write_text(json.dumps(dict(type="content", modid="ropeblank", name="Blank", version="0.0.1", dependencies={"game": "1.22.0"})))
-env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="rope-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1")
+env = os.environ.copy(); env.update(TEMP=str(run / "tmp"), TMP=str(run / "tmp"), VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="rope-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1")
 for k in ("VSLIVE_TEST_WORLD", "VSLIVE_MCP_TOKEN"): env.pop(k, None)
 for k in ("VSLIVE_DATA_PATH", "VSLIVE_PREFS_PATH", "VSLIVE_MCP_AGENTS_PATH"): os.environ[k] = env[k]
 world = "rope-" + tag; log = run / "data/Logs/client-main.log"; t0 = time.time(); failed = 0
@@ -92,5 +98,5 @@ finally:
         print(subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True).stdout)
     for n in ("clientsettings.json", "clientsettings.json.bkp", "clientsettings.bkp"): (run / "data" / n).unlink(missing_ok=True)   # these copies hold sign-in data
     errs = {l[20:260] for f in ("client-main.log", "server-main.log") if (run / "data/Logs" / f).exists() for l in (run / "data/Logs" / f).read_text("utf-8", "replace").splitlines() if re.search(r"\[(Error|Fatal)\]", l)}
-    print("FAIL" if errs else "PASS", "no errors in the logs of the game:", len(errs)); print("\n".join(sorted(errs)[:12])); print(run)
+    print("FAIL" if errs else "PASS", "no errors in the logs of the game:", len(errs)); print("\n".join(sorted(errs)[:12])); print(run); tidy(failed or errs or sys.exc_info()[0])
 sys.exit(1 if failed or errs else 0)
