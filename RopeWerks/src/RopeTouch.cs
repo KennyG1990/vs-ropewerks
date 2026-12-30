@@ -31,6 +31,9 @@ namespace RopeWerks
         IRope aimedHookRope; bool aimedHookEndB;
         bool aimedPulley, aimedWrapPost;
         public string Hint => hint?.Shown ?? "";
+        /// <summary>For other mods: says whether the player has their hands on something else, a helm or the bar of a sled. As long as anybody says so, no rope takes their clicks.</summary>
+        public event Func<bool> HandsFull;
+        bool Busy { get { if (HandsFull != null) foreach (Func<bool> full in HandsFull.GetInvocationList()) if (full()) return true; return false; } }
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
         public override double ExecuteOrder() => .6;
@@ -43,7 +46,7 @@ namespace RopeWerks
             if (atlas == null) return;
             net = api.Network.GetChannel("ropewerks");
             api.Event.MouseDown += Down;
-            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) Hang(); };
+            api.Event.MouseUp += e => { if (e.Button == EnumMouseButton.Right && Busy) { (pressed, cutting) = (false, default); return; } if (e.Button == EnumMouseButton.Right && cutting != default) { var was = cutting; cutting = default; if (cutFor < Tap && Aimed?.Id == was) Act(false); return; } if (e.Button != EnumMouseButton.Right || !pressed) return; pressed = false; if (held < Tap && Aimed?.Id == pulled && End != 0) Hang(); };
             api.Event.RegisterGameTickListener(Tick, 20);
             api.Event.LevelFinalize += () => hint = new RopeHint(capi);
         }
@@ -89,6 +92,7 @@ namespace RopeWerks
         {
             (Aimed, End, aimedCloth, aimedClothCorner, aimedHookRope, aimedHookEndB, aimedPulley, aimedWrapPost) = (null, 0, null, 0, null, false, false, false);
             var me = capi.World.Player.Entity; if (me == null || !me.Alive) return;
+            if (Busy) return;
             var climbing = atlas.Climbing;
             var eye = me.Pos.XYZ.Add(me.LocalEyePos.X, me.LocalEyePos.Y, me.LocalEyePos.Z); var view = me.Pos.GetViewVector(); var look = new Vec3d(view.X, view.Y, view.Z);
             double reach = Math.Min(RopeSystem.Reach, capi.World.Player.WorldData.PickingRange), best = 1, wall = reach;
@@ -104,6 +108,10 @@ namespace RopeWerks
                 if (targetBlk != null && targetBlk.Id != 0 && targetBlk.GetCollisionBoxes(capi.World.BlockAccessor, me.BlockSelection.Position) is { Length: > 0 } && atlas.GetRope(heldForTarget) is { Spec.Grip: not RopeGrip.Ladder })
                     aimedWrapPost = true;
             }
+            // With a coil in the hand an animal in harness is there to be tied to. It hides what hangs behind it, as a wall does, and one that is out of reach hides nothing.
+            bool holdsCoil = capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil;
+            if (holdsCoil && capi.World.Player.CurrentEntitySelection?.Entity is { SelectionBox: { } box } beast && beast.WatchedAttributes.GetBool("atlasHarnessed"))
+                wall = Math.Min(wall, box.ToDouble().Translate(beast.Pos.X, beast.Pos.Y, beast.Pos.Z).ShortestDistanceFrom(eye));
             if (HoldsTiedCoil)
             {
                 var heldId = ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
@@ -142,8 +150,8 @@ namespace RopeWerks
                 }
                 return;
             }
-            // With a coil in the hand a block is there to be tied to, also right beside another knot.
-            if (wall < reach && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil) return;
+            // With a coil in the hand a block or an animal is there to be tied to, also right beside another knot or behind another rope.
+            if (wall < reach && holdsCoil) return;
             // Shift + right-click empty-handed on a cast-off-able iron ring or anchor yields to BlockRing/BlockAnchor CastOff.
             if (wall < reach && climbing == null && AimingLooseWeightCastOff(me)) return;
             bool atCleat = AimingBoardingLadderCleat(me);
@@ -201,7 +209,7 @@ namespace RopeWerks
         void Down(MouseEvent e)
         {
             if (e.Handled || e.Button != EnumMouseButton.Right || !capi.Input.MouseGrabbed && !Forced || capi.World.Player?.Entity == null) return;
-            Look();
+            Look(); if (Busy) return;
             bool alt = AltDown;
             if (alt && HeldRopeId is { } heldForWrap && capi.World.Player.Entity.BlockSelection is { Position: not null, Face: not null } bSel)
             {
@@ -277,6 +285,8 @@ namespace RopeWerks
         void Tick(float dt)
         {
             if (capi.World?.Player?.Entity == null || hint == null) return;
+            // Whoever takes the helm meanwhile lets go of the rope, and puts the knife away.
+            if ((pressed || cutting != default) && Busy) (pressed, cutting) = (false, default);
             if (cutting != default)
             {
                 Look();

@@ -12,6 +12,7 @@ namespace RopeWerks
     /// Reference-free inter-mod API for drawbridges, exposed via <c>api.ObjectCache</c> (mirroring <c>horizonshulls.ready</c>):
     /// - <c>ropewerks.bridge.open</c> (<c>Func&lt;BlockPos, string&gt;</c>): lower the bridge to level; returns null on success or an error string.
     /// - <c>ropewerks.bridge.shut</c> (<c>Func&lt;BlockPos, string&gt;</c>): raise the bridge up; returns null on success or an error string.
+    ///   It takes a shaft on the winch, or somebody within two and a half blocks of its crank. Without either the order stands and waits, and the state is "stuck" with "nobody at the crank".
     /// - <c>ropewerks.bridge.state</c> (<c>Func&lt;BlockPos, string[]&gt;</c>): returns <c>{ state, why }</c> where state is <c>"up"</c>, <c>"down"</c>, <c>"moving"</c>, <c>"stuck"</c>, or <c>"none"</c>.
     /// - <c>ropewerks.bridge.stop</c> (<c>Func&lt;BlockPos, bool, string&gt;</c>): sets level-stop on a hinge row; returns null on success or an error string.
     /// Accepts either a winch position or any hinge position of the bridge (even while raised and the world hinge cell is air).

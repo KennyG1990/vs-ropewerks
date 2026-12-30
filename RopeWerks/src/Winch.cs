@@ -8,6 +8,7 @@ using Vintagestory.API.Config;
 using Vintagestory.API.Datastructures;
 using Vintagestory.API.MathTools;
 using Vintagestory.API.Server;
+using Vintagestory.GameContent;
 using Vintagestory.GameContent.Mechanics;
 
 namespace RopeWerks
@@ -97,7 +98,7 @@ namespace RopeWerks
         public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
         /// <summary>This press has done its work already: a coil went on or came off.</summary>
         public bool Done;
-        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
+        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil, heavySince; double heavyAt; bool paying; WinchView view; double lastOut = -1; long creaked;
 
         /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
         public IRope Rope
@@ -214,8 +215,10 @@ namespace RopeWerks
             if (Rope is not { } r || Winding) return;
             if (Power is { Through: true }) { if (Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-no-crank"); } return; }
             AutoOrder = 0; AutoStuck = "";
-            if (!payOut && r.Tension > Crank && Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
-            (heldUntil, paying) = (Api.World.ElapsedMilliseconds + 250, payOut); Turn(0);
+            // Tons that begin to move pull hard for a moment. Too heavy is what does not come in at all.
+            long now = Api.World.ElapsedMilliseconds; if (payOut || r.Tension <= Crank || now > heldUntil || r.Length < heavyAt - .02) (heavySince, heavyAt) = (now, r.Length);
+            else if (now > heavySince + 1200 && now > creaked + 1500) { creaked = now; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
+            (heldUntil, paying) = (now + 250, payOut); Turn(0);
         }
         public void LetGo() { if (heldUntil == 0) return; heldUntil = 0; Braked = true; MarkDirty(); Turn(0); }
 
@@ -234,6 +237,11 @@ namespace RopeWerks
             Winding = false; Braked = true; AutoOrder = 0; AutoStuck = stuck; autoStill = autoNoWind = 0; atLevel = false;
             MarkDirty(); Sound("effect/latch");
         }
+
+        /// <summary>What a bridge says that is to be raised by hand while no hands are there.</summary>
+        public const string Nobody = "nobody at the crank";
+        /// <summary>Somebody of another mod's people within reach of the crank. Players turn it themselves, and neither beasts nor drifters turn anything.</summary>
+        bool Manned() => Api.World.GetNearestEntity(atlas.TryFindAboard(Pos, out var body, out var c) ? body.LocalToWorld(new Vec3d(c.X + .5, c.Y + .5, c.Z + .5)) : Pos.ToVec3d().Add(.5, .5, .5), 2.5f, 2.5f, e => e is EntityDressedHumanoid && e.Alive) != null;
 
         JointHandle BridgeAxle(IRope r, out ISubGridBody body)
         {
@@ -291,7 +299,10 @@ namespace RopeWerks
 
             if (AutoOrder > 0)
             {
-                // Automated hand cranking when no shaft is attached.
+                // No shaft: somebody has to turn the crank. Until they are there the brake holds, and the order stands. Another winch may have raised the bridge meanwhile.
+                bool manned = Manned(); if (!manned && BridgeAxle(r, out _) is { } lifted && lifted.CurrentAngleRad >= 70 * GameMath.DEG2RAD) { FinishAuto(); atlas.DriveRope(r.Id, stopped); return; }
+                if (!manned) { if (AutoStuck != Nobody) { AutoStuck = Nobody; MarkDirty(); } autoStill = 0; Braked = true; atlas.DriveRope(r.Id, stopped); return; }
+                if (AutoStuck == Nobody) { AutoStuck = ""; Braked = false; (autoStands, autoCarried) = (r.Length, r.Tension); MarkDirty(); }
                 var axle = BridgeAxle(r, out _);
                 if (r.Length < .75 || (axle != null && axle.CurrentAngleRad >= 76 * GameMath.DEG2RAD))
                 {
@@ -367,7 +378,7 @@ namespace RopeWerks
                     HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0));
                     atlas.RemoveRope(r.Id);
                 }
-                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); }
+                else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); Api.ModLoader.GetModSystem<RopeSystem>().Falls(r); }
             }
             base.OnBlockBroken(by);
         }
