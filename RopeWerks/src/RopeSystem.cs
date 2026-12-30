@@ -443,10 +443,36 @@ namespace RopeWerks
         {
             if (one.Tie == RopeTie.Body) (one, other) = (other, one);
             if (one.Tie != RopeTie.Entity || other.Tie != RopeTie.Body || Atlas.GetBody(other.BodyId) is not { } sled) return true;
-            foreach (string tag in new[] { "sledwerks.readiedby", "sledwerks.drivenby" }) if (sled.Tags.TryGetValue(tag, out var who) && who == by?.PlayerUID) return true;
-            var at = sled.LocalToWorld(other.Cell is { } c ? new Vec3d(c.X + .5, c.Y + .5, c.Z + .5) : other.At);
-            var land = new BlockPos((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z), 0);
+            if (TheirSled(by, sled)) return true; var land = Land(other);
             return by != null ? sapi.World.Claims.TryAccess(by, land, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(land) is not { Length: > 0 };
+        }
+
+        /// <summary>Whether somebody readied this sled or drove it last. Both are written on it by SledWerks.</summary>
+        static bool TheirSled(IServerPlayer by, ISubGridBody sled) => by != null && new[] { "sledwerks.readiedby", "sledwerks.drivenby" }.Any(tag => sled.Tags.TryGetValue(tag, out var who) && who == by.PlayerUID);
+
+        /// <summary>The place on the land that an end is tied at. Of something aboard it is the place where it is now.</summary>
+        BlockPos Land(RopeEnd e)
+        {
+            if (e.Tie == RopeTie.World && e.Cell != null) return e.Cell;
+            var at = e.Tie == RopeTie.Body && e.Cell is { } c ? Atlas.GetBody(e.BodyId)?.LocalToWorld(new Vec3d(c.X + .5, c.Y + .5, c.Z + .5)) : Where(e);
+            return at == null ? null : new BlockPos((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z), 0);
+        }
+
+        /// <summary>
+        /// Whether somebody may take this rope off an animal, by rolling it up or by cutting it. Only whoever may hitch an animal lets it go: on open land anybody could else take one out of a team.
+        /// Three may although it is not theirs, or it would stand in their way for good: whoever readied or drove the sled before it, whoever may build on claimed land where one of the ends is, and whoever has an animal of their own at the other end.
+        /// An animal that only hangs on a hook of this rope is not asked about. It keeps its lead, and nobody else gets that into the hand.
+        /// </summary>
+        bool MayFree(IServerPlayer by, IRope r)
+        {
+            var ends = new[] { r.A, r.B }; var animals = ends.Where(e => e.Tie == RopeTie.Entity).Select(e => sapi.World.GetEntityById(e.EntityId)).Where(a => a != null).ToList();
+            if (animals.All(a => MayHitch(by, a)) || animals.Any(a => !string.IsNullOrEmpty(a.WatchedAttributes.GetString("atlasHarnessOwner")) && MayHitch(by, a))) return true;
+            foreach (var e in ends)
+            {
+                if (e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } sled && TheirSled(by, sled)) return true;
+                if (Land(e) is { } land && sapi.World.Claims.Get(land) is { Length: > 0 } && sapi.World.Claims.TestAccess(by, land, EnumBlockAccessFlags.BuildOrBreak) == EnumWorldAccessResponse.Granted) return true;
+            }
+            Tell(by, "animal-not-yours"); return false;
         }
 
         /// <summary>Whether a rope may get one more end or one more bend there, for everything that it is joined to already.</summary>
@@ -926,7 +952,7 @@ namespace RopeWerks
 
         /// <summary>
         /// Rolls a rope up from one of its ends, and hooks and grapnel come back with it. At a winch the end comes off its post, or a hook off the end, and the rope stays on the drum.
-        /// Whoever may not do it is told why. Asked are claims at both ends, who hangs on it, who holds it and how hard it pulls. How far away they stand is not asked. True when something has been done.
+        /// Whoever may not do it is told why. Asked are claims at both ends, whose animal is tied to it, who hangs on it, who holds it and how hard it pulls. How far away they stand is not asked. True when something has been done.
         /// </summary>
         public bool CoilUp(IServerPlayer by, IRope r, bool endB)
         {
@@ -936,6 +962,7 @@ namespace RopeWerks
             if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return false; }
             // Nobody coils up what somebody else holds in the hand.
             if (HeldByOther(r, by)) { Tell(by, "held"); return false; }
+            if (!MayFree(by, r)) return false;
             // Off its post, or unhook the fitted hook on a loose winch end, while keeping the line on the drum.
             if (OnWinch(r))
             {
@@ -996,6 +1023,7 @@ namespace RopeWerks
                 if (e.Tie == RopeTie.World && e.Cell != null && !sapi.World.Claims.TryAccess(by, e.Cell, EnumBlockAccessFlags.Use)) return;
                 if (e.Tie == RopeTie.Entity && sapi.World.GetEntityById(e.EntityId) is { } cutEnt && !LandLets(by, cutEnt)) return;
             }
+            if (!MayFree(by, r)) return;
             var at = r.PointAt(along); var id = r.Id;
             if (Atlas.PartRope(id, along) is not { } two) { Tell(by, "cut-end"); return; }
             // Whoever has the end in the hand has it still. It is another rope now.
