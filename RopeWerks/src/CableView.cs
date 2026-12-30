@@ -24,7 +24,10 @@ namespace RopeWerks
         public IEnumerable<Cable> Lines => lines.Values.Select(s => s.Line);
         public Cable LineAt(BlockPos p) => lines.Values.Select(s => s.Line).FirstOrDefault(l => l.Stands.Any(s => CableSystem.CellOf(s).Equals(p)));
         /// <summary>How a saddle has to be turned for the rope that lies on it.</summary>
-        public float? TurnAt(BlockPos p) { if (LineAt(p) is not { } l) return null; var r = l.Right(Array.FindIndex(l.Stands, s => CableSystem.CellOf(s).Equals(p))); return (float)Math.Atan2(-r.Z, r.X); }
+        public float? TurnAt(BlockPos p) => turns.TryGetValue(p, out float t) ? t : null;
+        /// <summary>The game draws land on a thread of its own and asks from there. So it gets a finished list each time, and never one that is being changed.</summary>
+        volatile Dictionary<BlockPos, float> turns = new();
+        void Turn() { var all = new Dictionary<BlockPos, float>(); foreach (var s in lines.Values) for (int i = 0; i < s.Line.Stands.Length; i++) { var r = s.Line.Right(i); all[CableSystem.CellOf(s.Line.Stands[i])] = (float)Math.Atan2(-r.Z, r.X); } turns = all; }
 
         public override void StartClientSide(ICoreClientAPI api)
         {
@@ -36,10 +39,10 @@ namespace RopeWerks
         {
             if (n.Which > 0) { if (lines.TryGetValue(n.Id, out var has) && n.Which <= has.Line.Buckets.Count && n.Bucket != null) { has.Line.Buckets[n.Which - 1] = n.Bucket; has.Line.Weigh(); } return; }
             if (n.Moves) { if (lines.TryGetValue(n.Id, out var s)) { (s.Line.Gone, s.Line.Speed) = (n.Gone, n.Speed); if (Math.Abs(s.Gone - n.Gone) > 3) s.Gone = n.Gone; } return; }
-            var before = lines.TryGetValue(n.Id, out var old) ? old : null; if (n.Line == null) { lines.Remove(n.Id); Forget(before); Redraw(before?.Line); return; }
+            var before = lines.TryGetValue(n.Id, out var old) ? old : null; if (n.Line == null) { lines.Remove(n.Id); Forget(before); Turn(); Redraw(before?.Line); return; }
             // The rope is only made again when it hangs in another way.
             var now = new Seen { Line = n.Line, Gone = before != null && Math.Abs(before.Gone - n.Line.Gone) < 3 ? before.Gone : n.Line.Gone }; if (before != null && before.Line.Flat.SequenceEqual(n.Line.Flat) && before.Line.Notch == n.Line.Notch) (now.Rope, now.Skin, now.There, now.Home) = (before.Rope, before.Skin, before.There, before.Home); else Forget(before); lines[n.Id] = now;
-            if (before == null || !before.Line.Flat.SequenceEqual(n.Line.Flat)) { Redraw(before?.Line); Redraw(n.Line); }
+            if (before == null || !before.Line.Flat.SequenceEqual(n.Line.Flat)) { Turn(); Redraw(before?.Line); Redraw(n.Line); }
         }
         void Redraw(Cable l) { if (l != null) foreach (var s in l.Stands) capi.World.BlockAccessor.MarkBlockDirty(CableSystem.CellOf(s)); }
         static void Forget(Seen s) { if (s?.Rope == null) return; foreach (var (m, _) in s.Rope) m.Dispose(); s.Rope = null; }
@@ -79,24 +82,28 @@ namespace RopeWerks
             return (capi.Render.UploadMesh(m), o);
         }
 
+        /// <summary>Whether a rope hangs so differently by now that one would see it. Making it again takes the time of a frame.</summary>
+        static bool Moved(Cable l, double w, double was, bool back) { if (Math.Abs(w / was - 1) <= .03) return false; foreach (var p in l.Pieces) if (p.Back == back && Math.Abs(l.Sag(p, w) - l.Sag(p, was)) > .05) return true; return false; }
+
         public void OnRenderFrame(float dt, EnumRenderStage stage)
         {
             if (lines.Count == 0 && planned == null) return; var render = capi.Render; var cam = capi.World.Player.Entity.CameraPos; bucket ??= Part("item/cablebucket", capi.World.GetItem(new AssetLocation("ropewerks:cablebucket"))); load ??= Part("item/cablebucket-load", capi.World.GetItem(new AssetLocation("ropewerks:cablebucket"))); wheel ??= Part("block/cablewheel-disc", capi.World.GetBlock(new AssetLocation("ropewerks:cablewheel")));
             render.GlDisableCullFace(); render.GlToggleBlend(true); double far = Math.Min(256, capi.World.Player.WorldData.DesiredViewDistance + 32);
             foreach (var s in planned == null ? lines.Values : lines.Values.Append(planned))
             {
-                var l = s.Line; s.Gone += l.Speed * dt; l.Gone += l.Speed * dt; s.Gone += (l.Gone - s.Gone) * Math.Min(1, dt * 2); var stands = l.Stands; if (stands.All(p => p.DistanceTo(cam) > far) && l.On(l.Nearest(cam, out double away)) != null && away > far) continue;
+                var l = s.Line; s.Gone += l.Speed * dt; l.Gone += l.Speed * dt; s.Gone += (l.Gone - s.Gone) * Math.Min(1, dt * 2); var stands = l.Stands; if (l.Off(cam) > far) continue;
                 // Full buckets that change sides pull one rope down and let the other up.
-                l.Weigh(); double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && (Math.Abs(w1 / s.There - 1) > .03 || Math.Abs(w2 / s.Home - 1) > .03)) Forget(s);
+                l.Weigh(); double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && (Moved(l, w1, s.There, false) || Moved(l, w2, s.Home, true))) Forget(s);
                 if (s.Rope == null) { s.Rope = new(); (s.There, s.Home) = (w1, w2); var name = new AssetLocation(l.Texture); var tex = capi.BlockTextureAtlas[name]; if (tex != null || capi.BlockTextureAtlas.GetOrInsertTexture(name, out _, out tex)) { s.Skin = tex.atlasTextureId; foreach (var p in l.Pieces) s.Rope.Add(Tube(l, p, p.Back ? w2 : w1, tex)); } }
                 void Draw(object mesh, Vec3d at, double x, double y, double z, float turn)
                 {
-                    if (mesh == null || at.DistanceTo(cam) > far) return; var prog = render.PreparedStandardShader((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z)); model.Identity().Translate(at.X - cam.X, at.Y - cam.Y, at.Z - cam.Z); if (turn != 0) model.RotateY(turn); model.Translate(x, y, z);
+                    if (mesh == null) return; var prog = render.PreparedStandardShader((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z)); model.Identity().Translate(at.X - cam.X, at.Y - cam.Y, at.Z - cam.Z); if (turn != 0) model.RotateY(turn); model.Translate(x, y, z);
                     prog.ModelMatrix = model.Values; prog.ViewMatrix = render.CameraMatrixOriginf; prog.ProjectionMatrix = render.CurrentProjectionMatrix; if (mesh is MeshRef rope) { prog.Tex2D = s.Skin; render.RenderMesh(rope); } else render.RenderMultiTextureMesh((MultiTextureMeshRef)mesh, "tex"); prog.Stop();
                 }
-                foreach (var (mesh, at) in s.Rope) Draw(mesh, at, 0, 0, 0, 0);
-                float turned = (float)(s.Gone / Cable.Radius % GameMath.TWOPI); if (s != planned) foreach (int i in new[] { 0, stands.Length - 1 }) Draw(wheel, stands[i], -.5, -BlockCableWheel.High, -.5, turned);
-                foreach (var b in l.Buckets) { double u = l.Around(b.At + s.Gone); var p = l.On(u); var at = Cable.Place(p, u - p.Start, l.Sag(p, p.Back ? s.Home : s.There), out var along); float turn = (float)Math.Atan2(along.X, along.Z); Draw(bucket, at, -.5, -Cable.Deep, -.5, turn); if (b.Kg > 0) Draw(load, at, -.5, -Cable.Deep, -.5, turn); }
+                // A long span is in sight with its middle when both of its ends are not.
+                bool Seen(Vec3d at) => at.DistanceTo(cam) <= far; var pieces = l.Pieces; for (int i = 0; i < s.Rope.Count && i < pieces.Count; i++) if (Cable.Off(pieces[i].A, pieces[i].B, cam) <= far) Draw(s.Rope[i].Mesh, s.Rope[i].At, 0, 0, 0, 0);
+                float turned = (float)(s.Gone / Cable.Radius % GameMath.TWOPI); if (s != planned) foreach (int i in new[] { 0, stands.Length - 1 }) if (Seen(stands[i])) Draw(wheel, stands[i], -.5, -BlockCableWheel.High, -.5, turned);
+                foreach (var b in l.Buckets) { double u = l.Around(b.At + s.Gone); var p = l.On(u); var at = Cable.Place(p, u - p.Start, l.Sag(p, p.Back ? s.Home : s.There), out var along); if (!Seen(at)) continue; float turn = (float)Math.Atan2(along.X, along.Z); Draw(bucket, at, -.5, -Cable.Deep, -.5, turn); if (b.Kg > 0) Draw(load, at, -.5, -Cable.Deep, -.5, turn); }
             }
             render.GlEnableCullFace();
         }

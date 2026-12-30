@@ -59,7 +59,7 @@ namespace RopeWerks
             sapi = api; boxes = new CableBoxes(api); if (RopeSystem.Rests(api)) return; net = api.Network.GetChannel("ropewerks").SetMessageHandler<CableDeed>(Do);
             api.Event.SaveGameLoaded += Load; api.Event.GameWorldSave += Save; api.Event.RegisterGameTickListener(Tick, Often);
             api.Event.DidPlaceBlock += (_, _, sel, _) => Changed(sel?.Position); api.Event.DidBreakBlock += (_, _, sel) => Changed(sel?.Position);
-            api.Event.ChunkColumnUnloaded += c => boxes.Leaves(c.X, c.Z); api.Event.ChunkColumnLoaded += (c, _) => { foreach (var r in lines.Values) if (Near(r.Line, new Vec3d((c.X << 5) + 16, 0, (c.Y << 5) + 16)) < 28) r.Came.Add((c.X, c.Y)); };
+            api.Event.ChunkColumnUnloaded += c => boxes.Leaves(c.X, c.Z); api.Event.ChunkColumnLoaded += (c, _) => { foreach (var r in lines.Values) if (r.Line.Off(new Vec3d((c.X << 5) + 16, 0, (c.Y << 5) + 16)) < 28) r.Came.Add((c.X, c.Y)); };
             api.Event.PlayerNowPlaying += p => { foreach (var r in lines.Values) r.Hear.Remove(p.PlayerUID); }; api.Event.PlayerDisconnect += p => { foreach (var r in lines.Values) r.Hear.Remove(p.PlayerUID); };
         }
 
@@ -109,6 +109,9 @@ namespace RopeWerks
 
         ItemStack BucketItem() => sapi.World.GetItem(new AssetLocation("ropewerks:cablebucket")) is { } i ? new ItemStack(i) : null;
 
+        /// <summary>Somebody takes a line down by hand and gets all that hangs on it. For that both of its wheels have to be theirs to use: what goes round comes from one end and belongs at the other.</summary>
+        public void Fetch(Cable line, IServerPlayer by) { foreach (var end in new[] { line.Stands[0], line.Stands[^1] }) if (!sapi.World.Claims.TryAccess(by, CellOf(end), EnumBlockAccessFlags.Use)) return; TakeDown(line, by); }
+
         /// <summary>A wheel is gone, and the line comes down with it. Without a saddle the rope hangs from its neighbours.</summary>
         public void StandGone(BlockPos p)
         {
@@ -117,7 +120,7 @@ namespace RopeWerks
         }
 
         /// <summary>A post was built or taken away: look again which lines go past it.</summary>
-        public void PostsChanged(BlockPos p) { foreach (var r in lines.Values) if (r.Line.Nearest(p.ToVec3d().Add(.5, .5, .5), out double away) >= 0 && away < 5) FindPosts(r); }
+        public void PostsChanged(BlockPos p) { foreach (var r in lines.Values) if (r.Line.Nearest(p.ToVec3d().Add(.5, .5, .5), out double away) >= 0 && away < 5) FindPosts(r, new() { (p.X >> 5, p.Z >> 5) }); }
 
         /// <summary>Where a chute lets go of goods, or where a post takes hold of a bucket.</summary>
         static Vec3d Reach(BlockPos p) => p.ToVec3d().Add(.5, .5, .5);
@@ -142,9 +145,7 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ who gets to hear of it
 
-        /// <summary>How far somebody is from a line, seen from above.</summary>
-        static double Near(Cable line, Vec3d at) { double best = double.MaxValue; var s = line.Stands; for (int i = 1; i < s.Length; i++) { double dx = s[i].X - s[i - 1].X, dz = s[i].Z - s[i - 1].Z, l = dx * dx + dz * dz, t = l < 1e-9 ? 0 : Math.Clamp(((at.X - s[i - 1].X) * dx + (at.Z - s[i - 1].Z) * dz) / l, 0, 1), x = s[i - 1].X + dx * t - at.X, z = s[i - 1].Z + dz * t - at.Z; best = Math.Min(best, x * x + z * z); } return Math.Sqrt(best); }
-        void Listeners(Run r) { foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>()) if (p.Entity != null && p.ConnectionState == EnumClientState.Playing) { if (Near(r.Line, p.Entity.Pos.XYZ) > Heard) { if (r.Hear.Remove(p.PlayerUID)) net.SendPacket(new CableNews { Id = r.Line.Id }, p); } else if (r.Hear.Add(p.PlayerUID)) net.SendPacket(new CableNews { Id = r.Line.Id, Line = r.Line }, p); } }
+        void Listeners(Run r) { foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>()) if (p.Entity != null && p.ConnectionState == EnumClientState.Playing) { if (r.Line.Off(p.Entity.Pos.XYZ) > Heard) { if (r.Hear.Remove(p.PlayerUID)) net.SendPacket(new CableNews { Id = r.Line.Id }, p); } else if (r.Hear.Add(p.PlayerUID)) net.SendPacket(new CableNews { Id = r.Line.Id, Line = r.Line }, p); } }
         void Send(Run r, CableNews n) { foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>()) if (r.Hear.Contains(p.PlayerUID)) net.SendPacket(n, p); }
 
         // ------------------------------------------------------------ turning
@@ -237,7 +238,7 @@ namespace RopeWerks
         {
             if (at == null) return; var mid = at.ToVec3d().Add(.5, .5, .5); foreach (var r in lines.Values)
             {
-                if (Near(r.Line, mid) < 4) r.Peek = 0;          // it may have been a box
+                if (r.Line.Off(mid) < 4) r.Peek = 0;          // it may have been a box
                 var s = r.Line.Stands; if (r.Line.Gear == 0 || mid.X < s.Min(p => p.X) - 3 || mid.X > s.Max(p => p.X) + 3 || mid.Z < s.Min(p => p.Z) - 3 || mid.Z > s.Max(p => p.Z) + 3) continue; double u = r.Line.Nearest(mid.AddCopy(0, .7, 0), out double away); if (away > 3) continue;
                 r.Blocked.RemoveAll(b => b.To > u - 2.5 && b.From < u + 2.5); for (double v = Math.Max(0, u - 2.5); v < Math.Min(r.Line.Loop, u + 2.5); v += Each) if (!Free(r, v)) r.Blocked.Add((v, v));
             }
@@ -290,7 +291,12 @@ namespace RopeWerks
         }
 
         /// <summary>The lever at a wheel, and the screw.</summary>
-        public void Lever(Cable line, int gear) { line.Gear = Math.Clamp(gear, -1, 1); if (lines.TryGetValue(line.Id, out var r)) r.Dirty = true; }
+        public void Lever(Cable line, int gear)
+        {
+            bool stood = line.Gear == 0; line.Gear = Math.Clamp(gear, -1, 1); if (!lines.TryGetValue(line.Id, out var r)) return; r.Dirty = true;
+            // While it stood nobody looked what was built in its way.
+            if (stood) { r.Finding.Clear(); (r.Check, r.Whole) = (0, false); }
+        }
         public void Screw(Cable line, int notch) { line.Notch = Math.Clamp(notch, 0, Cable.Pulls.Length - 1); if (lines.TryGetValue(line.Id, out var r)) { FindPosts(r); r.Dirty = true; } }
 
         // ------------------------------------------------------------ saving

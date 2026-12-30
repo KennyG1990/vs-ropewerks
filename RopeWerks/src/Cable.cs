@@ -68,7 +68,7 @@ namespace RopeWerks
         /// <summary>Buckets have gone from one side to the other, or something was put in or taken out: what a block of either side weighs is worked out again when somebody asks.</summary>
         public void Weigh() => weighed = false;
 
-        public Vec3d[] Stands { get { if (stands == null) { stands = new Vec3d[Flat.Length / 3]; for (int i = 0; i < stands.Length; i++) stands[i] = new Vec3d(Flat[3 * i], Flat[3 * i + 1], Flat[3 * i + 2]); } return stands; } }
+        public Vec3d[] Stands { get { if (stands is { } s) return s; s = new Vec3d[Flat.Length / 3]; for (int i = 0; i < s.Length; i++) s[i] = new Vec3d(Flat[3 * i], Flat[3 * i + 1], Flat[3 * i + 2]); return stands = s; } }
         public void SetStands(IEnumerable<Vec3d> all) { Flat = all.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray(); stands = null; pieces = null; weighed = false; }
 
         /// <summary>To the right of the line at a stand, level. At a bend it lies halfway between the two directions.</summary>
@@ -169,6 +169,10 @@ namespace RopeWerks
             foreach (var p in Pieces) { double sag = Sag(p, p.Back ? w2 : w1); int n = Math.Max(4, (int)Math.Ceiling(p.Length * 4)); for (int i = 0; i <= n; i++) { double d = Place(p, p.Length * i / n, sag, out _).DistanceTo(to); if (d < away) (away, best) = (d, Around(p.Start + p.Length * i / n)); } }
             return best;
         }
+
+        /// <summary>How far something is from the line, seen from above. Quick, and never more than it really is.</summary>
+        public double Off(Vec3d at) { double best = double.MaxValue; var s = Stands; for (int i = 1; i < s.Length; i++) best = Math.Min(best, Off(s[i - 1], s[i], at)); return best; }
+        public static double Off(Vec3d a, Vec3d b, Vec3d at) { double dx = b.X - a.X, dz = b.Z - a.Z, l = dx * dx + dz * dz, t = l < 1e-9 ? 0 : Math.Clamp(((at.X - a.X) * dx + (at.Z - a.Z) * dz) / l, 0, 1), x = a.X + dx * t - at.X, z = a.Z + dz * t - at.Z; return Math.Sqrt(x * x + z * z); }
 
         /// <summary>How much rope a line over these stands takes: there and back, round both wheels, and a hundredth for the sag.</summary>
         public static double Takes(IReadOnlyList<Vec3d> stands) { double way = 0; for (int i = 1; i < stands.Count; i++) way += stands[i].DistanceTo(stands[i - 1]); return Math.Ceiling((2 * way * 1.01 + 2 * Math.PI * Radius) * 10) / 10; }

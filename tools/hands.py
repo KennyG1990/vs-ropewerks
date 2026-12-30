@@ -96,7 +96,11 @@ finally:
         say("FAIL the game did not close by itself:", e)      # only the one started here is ended
         ask = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*" + run.name + "*' -and $_.Name -like 'VsLive.E*' } | ForEach-Object { taskkill /F /PID $_.ProcessId }"
         print(subprocess.run(["powershell", "-NoProfile", "-Command", ask], capture_output=True, text=True).stdout)
-    for n in ("clientsettings.json", "clientsettings.json.bkp", "clientsettings.bkp"): (run / "data" / n).unlink(missing_ok=True)   # these copies hold sign-in data
+    for n in ("clientsettings.json", "clientsettings.json.bkp", "clientsettings.bkp"):          # these copies hold sign-in data
+        for k in range(10):
+            try: (run / "data" / n).unlink(missing_ok=True); break
+            except PermissionError: time.sleep(1)                   # the game still has it open
+        else: say("FAIL a copy of the sign-in data is still there and has to go by hand:", run / "data" / n)
     errs = {l[20:260] for f in ("client-main.log", "server-main.log") if (run / "data/Logs" / f).exists() for l in (run / "data/Logs" / f).read_text("utf-8", "replace").splitlines() if re.search(r"\[(Error|Fatal)\]", l)}
     print("FAIL" if errs else "PASS", "no errors in the logs of the game:", len(errs)); print("\n".join(sorted(errs)[:12])); print(run); tidy(failed or errs or sys.exc_info()[0])
 sys.exit(1 if failed or errs else 0)
