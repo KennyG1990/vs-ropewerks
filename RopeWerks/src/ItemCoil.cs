@@ -37,6 +37,8 @@ namespace RopeWerks
         public static double LengthOf(ItemStack s) => s == null ? 0 : s.Attributes.GetDouble(Blocks, 10);
         public static Guid? RopeOf(ItemStack s) => s?.Collectible is ItemCoil && Guid.TryParse(s.Attributes.GetString(Tied), out var id) ? id : null;
         public static bool IsSpliced(ItemStack s) => s?.Collectible is ItemCoil c && !c.Ladder && !c.Spec.Chain && s.Attributes.GetBool(Spliced);
+        /// <summary>The same without the third choice. Mods built before 0.1.0-rc.9 look for exactly this one: without it a bridge of BridgeWerks 0.1.0-rc.3 gives neither rope nor deck back.</summary>
+        public ItemStack Roll(double blocks, int strands) => Roll(blocks, strands, false);
         public ItemStack Roll(double blocks, int strands = 1, bool spliced = false)
         {
             var s = new ItemStack(this);
