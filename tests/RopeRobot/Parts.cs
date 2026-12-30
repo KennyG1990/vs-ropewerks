@@ -162,6 +162,13 @@ namespace RopeRobot
             double was = r.Length; atlas.SetRopeLength(r.Id, was + 3, r.Full); Run(3); was = r.Length; Crank(who, at, 4); double heavy = was - r.Length; atlas.RemoveBody(stone.Id); Run(.5); var light = Load(r.PointAt(0), "ropewerks:anchor-north"); atlas.TieRope(r.Id, false, TopOf(light)); Run(3); was = r.Length; Crank(who, at, 8);
             Check($"one crank lifts {light.Mass:0} kg and not the stone, and it is braked afterwards", Math.Abs(heavy) < .1 && was - r.Length > .5 && who.Told.Contains("ropewerks-winch-too-heavy") && W().Gear == 0, $"the stone {heavy:0.00} up, the other {was - r.Length:0.00} up in 8 s"); atlas.RemoveBody(light.Id); Run(1);
             Click(who, at, ctrl: true); Check("Ctrl and a click takes the whole coil off", W().Rope == null && Math.Abs(who.Rope - 30) < 1e-6, $"{who.Rope:0.0} blocks, told {who.Told.LastOrDefault()}");
+            // The brake thrown in while something falls. The drum slips at six tons, which a chain bears and reed does not.
+            string slight = new[] { "plankslab-oak-down-free", "planks-oak-ud", "log-placed-oak-ud" }.FirstOrDefault(c => { var b = Load(Mid(P(12, 14, 6)), c); double kg = b.Mass; atlas.RemoveBody(b.Id); return kg > 80 && kg < 380; }); Clear(); foreach (string of in new[] { "iron", "reed" })
+            {
+                var dropper = new Guest(sapi, "dropper" + of, Coil(of).Roll(30)); Stand(dropper, Mid(at, x: 1.6, y: 0)); Click(dropper, at); var line = W().Rope; while (W().Notch != 4) Click(dropper, at, box: BlockWinch.Screw); atlas.SetRopeLength(line.Id, 1.6, line.Full); Run(1); var crate = Load(line.PointAt(0).AddCopy(0, -.2, 0), slight ?? "planks-oak-ud"); atlas.TieRope(line.Id, false, TopOf(crate)); Run(4);
+                bool hangs = crate.Position.Y > o.Y + 9 && atlas.GetRope(line.Id) != null; double top = crate.Position.Y, jerk = 0; int parts = 0; void Parts(IRope x, IRope y) => parts++; atlas.RopeBroke += Parts; Click(dropper, at); for (int i = 0; i < 100 && top - crate.Position.Y < 5; i++) Run(.05); double pace = -crate.LinearVelocity.Y, fell = top - crate.Position.Y; Click(dropper, at); Run(3, () => jerk = Math.Max(jerk, atlas.GetRope(line.Id)?.Tension ?? 0)); atlas.RopeBroke -= Parts;
+                Check(of == "iron" ? "the brake thrown in after a fall of 5 blocks: a chain holds what fell" : "and a reed rope that carried it well before does not", hangs && fell >= 5 && pace > 6 && (of == "iron" ? parts == 0 && crate.Position.Y > o.Y + 1.2 : parts > 0), $"{slight}, {crate.Mass:0} kg, hung well before {hangs}, fell {fell:0.0} blocks to {pace:0.0} blocks a second, then {jerk:0} N at most, parted {parts}"); Clear(); yield return .05;
+            }
             // Somebody well below it takes the end while the drum lets go slowly.
             Set("rock-granite", 8, 5, 0); var gate = P(8, 6, 0); foreach (string of in new[] { "iron", "flax", "steel" })
             {
@@ -199,7 +206,13 @@ namespace RopeRobot
         {
             yield return .05; Set("rock-granite", 0, 13, 0); var at = Set("ropewerks:winch-south", 0, 14, 0); yield return .3; WinchEntity W() => Is<WinchEntity>(at); var who = new Guest(sapi, "miller", Coil("iron").Roll(30)); Click(who, at); var r = W().Rope; var load = Load(r.PointAt(0), "ropewerks:anchor-north"); atlas.TieRope(r.Id, false, TopOf(load)); atlas.SetRopeLength(r.Id, 9, 30); Run(6);
             Shaft(at, 10); for (int i = 0; i < 80 && W().Power.Turns < 5; i++) yield return .1; double turns = W().Power.Turns, was = r.Length; Click(who, at); int gear = W().Gear; for (int i = 0; i < 40; i++) { Run(.05); yield return .05; } double inn = was - r.Length;
-            Check("with a turning shaft a click reels in", turns >= 5 && gear == 1 && inn > .3, $"{turns:0} turns a minute, gear {gear}, {inn:0.00} blocks in"); ba.BreakBlock(at.AddCopy(WinchPower.End(ba.GetBlock(at))), null); for (int i = 0; i < 20; i++) { Run(.05); yield return .05; } double left = r.Length; Run(5);
+            Check("with a turning shaft a click reels in", turns >= 5 && gear == 1 && inn > .3, $"{turns:0} turns a minute, gear {gear}, {inn:0.00} blocks in");
+            // Three times the weight on the same shaft: it comes up as well, but more slowly. The shaft goes by the clock of the game, so that has to run along.
+            var speeds = new List<double>(); foreach (string of in new[] { "ropewerks:anchor-north", "rock-granite" })
+            {
+                if (W().Gear != 0) Click(who, at); atlas.RemoveBody(load.Id); atlas.SetRopeLength(r.Id, 9, 30); Run(2); load = Load(r.PointAt(0), of); atlas.TieRope(r.Id, false, TopOf(load)); Run(5); yield return .5; Click(who, at); for (int i = 0; i < 40; i++) { Run(.05); yield return .05; } double from = r.Length; for (int i = 0; i < 60; i++) { Run(.05); yield return .05; } speeds.Add((from - r.Length) / 3);
+            }
+            Check("the shaft lifts a ton and nearly three, and the heavy one more slowly", speeds[0] > .05 && speeds[1] > .02 && speeds[1] < speeds[0] * .97, $"{speeds[0]:0.00} blocks a second with 900 kg, {speeds[1]:0.00} with {load.Mass:0} kg, {W().Power.Turns:0.0} turns a minute at the end, gear {W().Gear}"); if (W().Gear == 0) Click(who, at); ba.BreakBlock(at.AddCopy(WinchPower.End(ba.GetBlock(at))), null); for (int i = 0; i < 20; i++) { Run(.05); yield return .05; } double left = r.Length; Run(5);
             Check("the shaft breaks, and the winch locks itself", W().Gear == 0 && Math.Abs(r.Length - left) < .05, $"gear {W().Gear}, slipped {r.Length - left:0.00}");
         }
 
