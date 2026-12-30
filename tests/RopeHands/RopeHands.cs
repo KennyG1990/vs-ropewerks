@@ -55,7 +55,7 @@ namespace RopeHands
             harmony.Patch(AccessTools.Method("Vintagestory.Client.NoObf.SystemPlayerControl:SendServerPackets"), prefix: new HarmonyMethod(typeof(Hands), nameof(KeysReachThePlayer))); harmony.Patch(AccessTools.PropertyGetter(capi.Input.GetType(), "MouseGrabbed"), postfix: new HarmonyMethod(typeof(Hands), nameof(HoldsTheMouse)));
             api.ChatCommands.Create("hands").WithArgs(api.ChatCommands.Parsers.Word("part")).HandleWith(a =>
             {
-                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "cable" => Cable(), "grapnel" => Grapnel(), "lift" => Lift(), "knife" => Knife(), "zip" => Zip(), "watch" => Watch(), "busy" => Busy(), "knot" => Knot(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
+                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "cable" => Cable(), "grapnel" => Grapnel(), "lift" => Lift(), "knife" => Knife(), "zip" => Zip(), "watch" => Watch(), "busy" => Busy(), "knot" => Knot(), "past" => Past(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
             });
         }
         public override void Dispose() { harmony?.UnpatchAll("ropehands"); me = null; }
@@ -104,6 +104,8 @@ namespace RopeHands
         Vec3d At(double x, double up, double z) => new(x0 + x, y0 + up, z0 + z);
         BlockPos P(int x, int up, int z) => new(x0 + x, y0 + up, z0 + z, 0);
         static T Is<T>(BlockPos p) where T : BlockEntity => Yard.Sapi.World.BlockAccessor.GetBlockEntity(p) as T;
+        /// <summary>The game's test rotor stands at three of ten when it is set down, and that is too weak for a stone.</summary>
+        static void Strong(BlockPos rotor) { var b = Yard.Sapi.World.BlockAccessor.GetBlockEntity(rotor).Behaviors.First(q => q.GetType().Name == "BEBehaviorMPCreativeRotor"); HarmonyLib.AccessTools.Field(b.GetType(), "powerSetting").SetValue(b, 10); }
         void Set(string code, int x, int up, int z) => Yard.Sapi.World.BlockAccessor.SetBlock(Yard.Id(code), P(x, up, z));
         void Set(string code, int xa, int xb, int ya, int yb, int za, int zb) { int id = Yard.Id(code); var ba = Yard.Sapi.World.GetBlockAccessorBulkUpdate(true, true); for (int x = xa; x <= xb; x++) for (int y = ya; y <= yb; y++) for (int z = za; z <= zb; z++) ba.SetBlock(id, P(x, y, z)); ba.Commit(); }
         /// <summary>Has the server do something, in its own time.</summary>
@@ -127,28 +129,28 @@ namespace RopeHands
             foreach (var w in Server(() => Yard.Player.Entity.TeleportToDouble(x0 + stand.X, y0 + stand.Y + .1, z0 + stand.Z))) yield return w; yield return 2.5;
         }
 
-        // ------------------------------------------------------------ a sled, timber on it, and a rope over the timber
+        // ------------------------------------------------------------ a raft on the grass, timber on it, and a rope over the timber
 
         IEnumerable<double> Cargo()
         {
             foreach (var w in Site(20, new Vec3d(-1.6, 0, 1.5))) yield return w;
             foreach (var w in Server(() =>
             {
-                for (int x = 0; x <= 2; x++) { foreach (int z in new[] { 0, 2 }) Set("sledwerks:sledrunner-iron-east", x, 0, z); for (int z = 0; z <= 2; z++) Set("sledwerks:sleddeck-east", x, 1, z); }
-                Set("sledwerks:sledhandlebar-east", 0, 2, 1); Set("chest-east", 1, 2, 1); foreach (int y in new[] { 2, 3 }) Set("planks-oak-ud", 2, y, 1); Give("ropewerks:coil-flax 14");
+                // Blocks of the game only: what another mod builds a sled of is its own affair and may change.
+                var b = Known.CreateBody("raft", At(0, 0, 0)); for (int x = 0; x <= 2; x++) for (int y = 0; y <= 1; y++) for (int z = 0; z <= 2; z++) b.SetBlock(x, y, z, "game:planks-oak-ud"); b.SetBlock(1, 2, 1, "game:chest-east"); foreach (int y in new[] { 2, 3 }) b.SetBlock(2, y, 1, "game:planks-oak-ud");
+                b.GetType().GetProperty("Position").SetValue(b, b.Position + (At(.5, .52, .5) - b.LocalToWorld(new Vec3d(.5, .5, .5)))); Give("ropewerks:coil-flax 14");
             })) yield return w; yield return 1.5;
-            foreach (var w in Take(5)) yield return w; Key("sneak", true); yield return .3; ISubGridBody sled = null; foreach (var w in Use(() => At(.5, 2.5, 1.5), () => (sled = Known.GetAllBodies().FirstOrDefault()) != null, "to make it a sled")) yield return w; Key("sneak", false); yield return 1.5;
-            Check("the sled is one piece, cargo and all", sled?.BlockCount == 19, $"{sled?.BlockCount} blocks, {sled?.Mass:0} kg"); if (sled == null) yield break;
+            yield return 2; ISubGridBody raft = Known.GetAllBodies().FirstOrDefault(); Check("the raft lies on the grass, cargo and all", raft?.BlockCount == 21 && Math.Abs(raft.LocalToWorld(new Vec3d(.5, .5, .5)).Y - At(0, .5, 0).Y) < .1, $"{raft?.BlockCount} blocks, {raft?.Mass:0} kg"); if (raft == null) yield break;
             // One knot at the deck on this side, round the back, one on the other side.
-            IRope rope = null; var stood = sled.LocalToWorld(new Vec3d()); foreach (var spot in new[] { At(-1.8, 0, -1.8), At(2.5, 0, -1.8) }) foreach (var w in Walk(spot)) yield return w; foreach (var w in Take(0)) yield return w;
+            IRope rope = null; var stood = raft.LocalToWorld(new Vec3d()); foreach (var spot in new[] { At(-1.8, 0, -1.8), At(2.5, 0, -1.8) }) foreach (var w in Walk(spot)) yield return w; foreach (var w in Take(0)) yield return w;
             foreach (var w in Use(() => At(2.5, 1.2, 0), () => RopeInHand, "the first knot")) yield return w; Check("one click ties the first knot", RopeInHand, $"holds {Holds?.Collectible.Code}"); foreach (var w in Shot("c1-first-knot")) yield return w;
             foreach (var spot in new[] { At(-2, 0, -1.8), At(-2, 0, 4.8), At(2.5, 0, 4.8) }) foreach (var w in Walk(spot)) yield return w;
-            foreach (var w in Use(() => At(2.5, 1.2, 3), () => !RopeInHand, "the second knot")) yield return w; yield return 2; rope = Known.Ropes.FirstOrDefault(); double top = rope == null ? 0 : Enumerable.Range(0, 60).Max(i => sled.WorldToLocal(rope.PointAt(rope.Length * i / 59)).Y);
-            Check("the second click takes the rope over the timber, and the sled does not move", rope is { Guides.Count: >= 2 } && top > sled.WorldToLocal(At(2.5, 3.95, 1.5)).Y && rope.B.Tie == RopeTie.Body && rope.Tension < 400 && sled.LocalToWorld(new Vec3d()).DistanceTo(stood) < .1, $"{rope?.Guides.Count} bends, {top - sled.WorldToLocal(At(2.5, 0, 1.5)).Y:0.00} above the grass at the top, {rope?.Length:0.0} blocks long, pulls {rope?.Tension:0} N, the sled moved {sled.LocalToWorld(new Vec3d()).DistanceTo(stood):0.00}");
+            foreach (var w in Use(() => At(2.5, 1.2, 3), () => !RopeInHand, "the second knot")) yield return w; yield return 2; rope = Known.Ropes.FirstOrDefault(); double top = rope == null ? 0 : Enumerable.Range(0, 60).Max(i => raft.WorldToLocal(rope.PointAt(rope.Length * i / 59)).Y);
+            Check("the second click takes the rope over the timber, and the raft does not move", rope is { Guides.Count: >= 2 } && top > raft.WorldToLocal(At(2.5, 3.95, 1.5)).Y && rope.B.Tie == RopeTie.Body && rope.Tension < 400 && raft.LocalToWorld(new Vec3d()).DistanceTo(stood) < .1, $"{rope?.Guides.Count} bends, {top - raft.WorldToLocal(At(2.5, 0, 1.5)).Y:0.00} above the grass at the top, {rope?.Length:0.0} blocks long, pulls {rope?.Tension:0} N, the raft moved {raft.LocalToWorld(new Vec3d()).DistanceTo(stood):0.00}");
             foreach (var w in Walk(At(5.4, 0, 5))) yield return w; Look(At(1.6, 2.2, 1.5)); foreach (var w in Shot("c2-over-the-timber")) yield return w; foreach (var w in Walk(At(5.6, 0, 1.5))) yield return w; Look(At(1.6, 2.4, 1.5)); foreach (var w in Shot("c3-from-the-front")) yield return w;
             // And off again, by hand.
             foreach (var w in Walk(At(5.2, 0, 4.6))) yield return w; foreach (var w in Walk(At(2.5, 0, 4.6))) yield return w; foreach (var w in Take(5)) yield return w; Key("sprint", true); yield return .3; foreach (var w in Use(() => rope.PointAt(rope.Length - .05), () => Known.Ropes.Count == 0, "to untie it")) yield return w; Key("sprint", false); yield return .5;
-            double back = Yard.Player.InventoryManager.GetHotbarInventory().Where(s => s.Itemstack?.Collectible is ItemCoil).Sum(s => ItemCoil.LengthOf(s.Itemstack)); Check("untied by hand, the whole coil is back in the bag", Known.Ropes.Count == 0 && Math.Abs(back - 14) < .01, $"{Known.Ropes.Count} ropes, {back:0.0} blocks in the bag"); foreach (var w in Server(() => Known.RemoveBody(sled.Id))) yield return w;
+            double back = Yard.Player.InventoryManager.GetHotbarInventory().Where(s => s.Itemstack?.Collectible is ItemCoil).Sum(s => ItemCoil.LengthOf(s.Itemstack)); Check("untied by hand, the whole coil is back in the bag", Known.Ropes.Count == 0 && Math.Abs(back - 14) < .01, $"{Known.Ropes.Count} ropes, {back:0.0} blocks in the bag"); foreach (var w in Server(() => Known.RemoveBody(raft.Id))) yield return w;
         }
 
         // ------------------------------------------------------------ an animal in harness behind a rope
@@ -162,11 +164,11 @@ namespace RopeHands
                 var flax = (ItemCoil)Yard.Sapi.World.GetItem(new AssetLocation("ropewerks:coil-flax")); before = Known.AddRope(flax.SpecOf(flax.Roll(5)), RopeEnd.ToWorld(At(-1.5, 1.05, .5), P(-2, 0, 0)), RopeEnd.ToWorld(At(2.5, 1.05, .5), P(2, 0, 0)), 4.05, 4.05);
                 var type = Yard.Sapi.World.GetEntityType(new AssetLocation("game:goat-mountain-adult-female")); goat = (EntityAgent)Yard.Sapi.World.ClassRegistry.CreateEntity(type); goat.Pos.SetPos(At(.5, 0, 1.6)); goat.PositionBeforeFalling.Set(goat.Pos.XYZ); goat.WatchedAttributes.SetBool("atlasHarnessed", true); Yard.Sapi.World.SpawnEntity(goat); goat.SidedProperties.Behaviors.RemoveAll(b => b.PropertyName() == "taskai");
             })) yield return w; yield return 2;
-            foreach (var w in Take(0)) yield return w; IRope Lead() => Known.Ropes.FirstOrDefault(r => r.A.Tie == RopeTie.Entity || r.B.Tie == RopeTie.Entity); Vec3d Middle() => before.PointAt(before.Length / 2); string Beast() => capi.World.Player.CurrentEntitySelection?.Entity?.Code?.Path ?? "nothing";
+            foreach (var w in Take(0)) yield return w; bool Hers(RopeEnd e) => e.Tie == RopeTie.Entity && e.EntityId == goat.EntityId; IRope Lead() => Known.Ropes.FirstOrDefault(r => Hers(r.A) || Hers(r.B)); Vec3d Middle() => before.PointAt(before.Length / 2); string Beast() => capi.World.Player.CurrentEntitySelection?.Entity?.Code?.Path ?? "nothing";
             for (int i = 0; i < 6; i++) { Look(Middle()); yield return .05; } Log($"through the rope in front: {Beast()}, the rope is {Middle().DistanceTo(Me.Pos.XYZ.Add(0, Me.LocalEyePos.Y, 0)):0.0} away"); foreach (var w in Shot("a1-goat-behind-a-rope", true)) yield return w;
             foreach (var w in Use(Middle, () => Lead() != null, "to tie the coil to the goat", 2)) yield return w; Check("a click on an animal in harness ties to the animal, also with a rope in front of it", Lead() != null && Known.GetRope(before.Id) != null, $"{Known.Ropes.Count} ropes, {(Lead() == null ? "none" : "one")} at the goat, looking at {Beast()}"); if (Lead() == null) yield break;
-            foreach (var w in Use(() => At(3.5, .9, -1.2), () => !RopeInHand, "to tie the other end to a post")) yield return w; foreach (var w in Shot("a2-tied-to-a-post", true)) yield return w; var lead = Lead(); foreach (var w in Take(5)) yield return w; Key("sprint", true); yield return .3;
-            foreach (var w in Use(() => lead.PointAt(lead.A.Tie == RopeTie.Entity ? .05 : lead.Length - .05), () => Lead() == null, "to untie it from the goat")) yield return w; Key("sprint", false); Check("with an empty hand its rope can still be taken off the animal", Lead() == null, $"{Known.Ropes.Count} ropes left, looking at {Beast()}");
+            foreach (var w in Use(() => At(3.5, .9, -1.2), () => !RopeInHand, "to tie the other end to a post")) yield return w; foreach (var w in Shot("a2-tied-to-a-post", true)) yield return w; var lead = Lead(); bool post = lead.A.Tie == RopeTie.World || lead.B.Tie == RopeTie.World; foreach (var w in Take(5)) yield return w; Key("sprint", true); yield return .3;
+            foreach (var w in Use(() => lead.PointAt(lead.A.Tie == RopeTie.Entity ? .05 : lead.Length - .05), () => Lead() == null, "to untie it from the goat")) yield return w; Key("sprint", false); Check("with an empty hand its rope can still be taken off the animal", post && Lead() == null, $"the other end at a post {post}, {Known.Ropes.Count} ropes left, looking at {Beast()}");
         }
 
         // ------------------------------------------------------------ a winch on a wall, and a chest on its chain
@@ -197,6 +199,50 @@ namespace RopeHands
             double Long() => Known.GetRope(id).Length; Vec3d Knot() => Seen.GetRope(id).PointAt(Seen.GetRope(id).Length - .05); IEnumerable<double> For(double s) { for (double t = 0; t < s; t += .05) { Look(Knot()); yield return .05; } } foreach (var w in For(.4)) yield return w; bool sees = touch.Aimed?.Id == id; foreach (var w in Shot("h1-the-knot")) yield return w; double first = Long(); Press(true); foreach (var w in For(1.2)) yield return w; double hauled = Long();
             busy = true; foreach (var w in For(1.5)) yield return w; double from = Long(); foreach (var w in For(1.2)) yield return w; double stays = Long(); busy = false; foreach (var w in For(1)) yield return w; double after = Long(); Press(false); yield return .3; busy = true; Press(true); foreach (var w in For(1)) yield return w; Press(false); double click = Long(); busy = false; yield return .3; Press(true); foreach (var w in For(1.2)) yield return w; Press(false); yield return .3; double again = Long(); touch.HandsFull -= says;
             Check("whoever has a rope in their hands and takes the helm lets go of it, and no click takes a rope while the hands are busy", sees && first - hauled > .1 && Math.Abs(stays - from) < .01 && Math.Abs(after - from) < .01 && Math.Abs(click - from) < .01 && click - again > .1, $"the knot in view {sees}, {first:0.00} long, hauled to {hauled:0.00}, busy {from:0.00} then {stays:0.00}, free again but not pressed anew {after:0.00}, pressed while busy {click:0.00}, pressed afterwards {again:0.00}");
+        }
+
+        // ------------------------------------------------------------ a slack rope in the way
+
+        /// <summary>A rope lies over a chest and in the grass. What it can do nothing with goes on to what is behind it. A rope that hangs is climbed, also with a torch in the hand.</summary>
+        IEnumerable<double> Past()
+        {
+            foreach (var w in Site(240, new Vec3d(.5, 0, 2.6))) yield return w; Guid id = default, down2 = default; const string Plank = "planks-oak-ud"; var touch = capi.ModLoader.GetModSystem<RopeTouch>(); var says = new List<string>(); capi.Event.InGameError += (_, code, _) => says.Add(code); RopeSpec Flax() => ((ItemCoil)Yard.Sapi.World.GetItem(new AssetLocation("ropewerks:coil-flax"))).Spec;
+            foreach (var w in Server(() =>
+            {
+                foreach (int x in new[] { -4, 4 }) Set("log-placed-oak-ud", x, 0, 0); Set("chest-east", 0, 0, 0); Set("stonebricks-granite", 7, 9, 0, 5, -4, -4); Set("log-placed-oak-ud", 8, 5, -3); Give(Plank, "torch-basic-lit-up");
+                id = Known.AddRope(Flax(), RopeEnd.ToWorld(At(-3.5, 1.04, .5), P(-4, 0, 0)), RopeEnd.ToWorld(At(4.5, 1.04, .5), P(4, 0, 0)), 11, 11).Id; down2 = Known.AddRope(Flax(), RopeEnd.ToWorld(At(8.5, 4.96, -2.5), P(8, 5, -3)), RopeEnd.ToWorld(At(8.5, .2, -2.5), P(8, -1, -3)), 4.8, 4.8).Id; Known.TieRope(down2, true, RopeEnd.Loose());
+            })) yield return w; yield return 3;
+            int Planks() { int n = 0; for (int x = -7; x <= 7; x++) for (int y = 0; y < 3; y++) for (int z = -3; z <= 4; z++) if (Yard.Sapi.World.BlockAccessor.GetBlock(P(x, y, z)).Code?.Path == Plank) n++; return n; }
+            // The place on it that comes nearest to one on the site.
+            Vec3d On(Vec3d near) { var r = Seen.GetRope(id); Vec3d best = r.PointAt(1); for (double s = 1; s < r.Length - 1; s += .05) if (r.PointAt(s) is var q && q.DistanceTo(near) < best.DistanceTo(near)) best = q; return best; } Vec3d Tip() => Seen.GetRope(id).PointAt(Seen.GetRope(id).Length - .05);
+            IEnumerable<double> Once(Func<Vec3d> at, Action<bool> sees) { for (int i = 0; i < 8; i++) { Look(at()); yield return .05; } sees(touch.Aimed != null); foreach (var w in Click()) yield return w; yield return .4; }
+            // The chest, with an empty hand.
+            foreach (var w in Take(5)) yield return w; bool sees1 = false; foreach (var w in Once(() => On(At(.5, .9, .6)), v => sees1 = v)) yield return w; bool opened = Is<Vintagestory.GameContent.BlockEntityContainer>(P(0, 0, 0))?.Inventory.HasOpened(Yard.Player) == true; foreach (var w in Shot("t1-the-chest", true)) yield return w; foreach (var g in capi.Gui.OpenedGuis.ToArray()) if (g.GetType().Name.Contains("Inventory")) g.TryClose(); yield return .5;
+            Check("a chest under a slack rope opens with an empty hand", sees1 && opened, $"the rope in view {sees1}, open {opened}, told {string.Join(" ", says)}"); says.Clear();
+            // The grass, with a block in the hand: once in the middle of the rope, once at its loose end.
+            foreach (var w in Walk(At(-2, 0, 2.6))) yield return w; foreach (var w in Take(0)) yield return w; int none = Planks(); bool sees2 = false, sees3 = false; foreach (var w in Once(() => On(At(-2, 0, .8)), v => sees2 = v)) yield return w; int one = Planks(); foreach (var w in Shot("t2-in-the-grass")) yield return w;
+            // The end is put down in the grass first. On top of the log one looks past it, and nothing behind it is in reach.
+            foreach (var w in Server(() => { Give(Plank, "torch-basic-lit-up"); Known.TieRope(id, true, RopeEnd.ToWorld(At(2.6, .1, 1.7), P(2, -1, 1))); })) yield return w; yield return 1.5; foreach (var w in Server(() => Known.TieRope(id, true, RopeEnd.Loose()))) yield return w; yield return 1.5;
+            foreach (var w in Walk(new Vec3d(Tip().X, y0, Tip().Z + 1.8))) yield return w; string behind = ""; var end = Tip(); foreach (var w in Once(Tip, v => { sees3 = v && touch.End == 2; behind = Aim(); })) yield return w; int two = Planks(); bool lies = Known.GetRope(id).B.Tie == RopeTie.Loose; foreach (var w in Shot("t2-at-the-end")) yield return w;
+            Check("where a rope lies one can build, in its middle and at its loose end", sees2 && sees3 && none == 0 && one == 1 && two == 2 && lies && says.Count == 0, $"the rope in view {sees2} {sees3}, {none} then {one} then {two} planks, the end lies {lies} at {end.X - x0:0.0} {end.Y - y0:0.00} {end.Z - z0:0.0} with {behind} behind it, told {string.Join(" ", says)}"); says.Clear();
+            foreach (var w in Server(() => Set(null, 1, 4, 0, 1, 1, 2))) yield return w; foreach (var w in Take(5)) yield return w; yield return 1; foreach (var w in Use(Tip, () => RopeInHand, "to pick up the end")) yield return w; Check("with an empty hand the loose end is picked up as before", RopeInHand, $"told {string.Join(" ", says)}"); says.Clear();
+            // A rope that hangs, a wall behind it, and a torch in the hand.
+            foreach (var w in Walk(At(8.5, 0, -.8))) yield return w; foreach (var w in Take(1)) yield return w; bool sees4 = false; foreach (var w in Once(() => Seen.GetRope(down2).PointAt(3), v => sees4 = v)) yield return w; bool climbs = Seen.Climbing?.Id == down2, kept = Yard.Player.InventoryManager.GetHotbarInventory()[1].Itemstack?.Block?.Code.Path.StartsWith("torch-") == true; foreach (var w in Shot("t3-with-a-torch")) yield return w; Key("jump", true); yield return .2; Key("jump", false);
+            Check("a hanging rope is climbed with a torch in the hand, and the torch stays there", sees4 && climbs && kept, $"the rope in view {sees4}, on it {climbs}, the torch in the hand {kept}, told {string.Join(" ", says)}"); says.Clear();
+            // A short click with a knife on a knot. The rope stays as long as it is.
+            Guid tight = default; EntityAgent goat = null; foreach (var w in Take(5)) yield return w; foreach (var w in Server(() =>
+            {
+                Known.RemoveRope(id); Give("knife-generic-iron"); tight = Known.AddRope(Flax(), RopeEnd.ToWorld(At(-3.5, 1.04, .5), P(-4, 0, 0)), RopeEnd.ToWorld(At(4.5, 1.04, .5), P(4, 0, 0)), 11, 11).Id;
+                // And a goat on a lead, for what comes afterwards.
+                Set("log-placed-oak-ud", -7, 0, 0); var type = Yard.Sapi.World.GetEntityType(new AssetLocation("game:goat-mountain-adult-female")); goat = (EntityAgent)Yard.Sapi.World.ClassRegistry.CreateEntity(type); goat.Pos.SetPos(At(-9.5, 0, .5)); goat.PositionBeforeFalling.Set(goat.Pos.XYZ); goat.WatchedAttributes.SetBool("atlasHarnessed", true); Yard.Sapi.World.SpawnEntity(goat); goat.SidedProperties.Behaviors.RemoveAll(b => b.PropertyName() == "taskai");
+                Known.AddRope(Flax(), RopeEnd.ToEntity(goat.EntityId, new Vec3d(0, .9, 0), 0), RopeEnd.ToWorld(At(-6.5, 1.04, .5), P(-7, 0, 0)), 3.4, 5);
+            })) yield return w; yield return 2;
+            foreach (var w in Walk(At(-3.2, 0, 2.6))) yield return w; foreach (var w in Take(0)) yield return w; Vec3d Knot1() => Seen.GetRope(tight).PointAt(.05); bool sees5 = false; double long1 = Known.GetRope(tight).Length; foreach (var w in Once(Knot1, v => sees5 = v && touch.Aimed.Id == tight && touch.End == 1)) yield return w; for (int i = 0; i < 30; i++) { Look(Knot1()); yield return .05; } double long2 = Known.GetRope(tight)?.Length ?? 0; string does = Seen.Climbing?.Id == tight ? "hangs on it" : says.LastOrDefault(s => s is "lies-flat" or "no-room") ?? "nothing"; if (Seen.Climbing != null) { Key("jump", true); yield return .2; Key("jump", false); }
+            Check("a short click with a knife on a knot does not haul the rope in", sees5 && does != "nothing" && Math.Abs(long2 - long1) < .01, $"the knot in view {sees5}, {long1:0.00} long, afterwards {long2:0.00}, the click: {does}"); says.Clear();
+            // Shift and a click where a rope is tied to an animal. It must not reach the animal: there it could take the harness off.
+            foreach (var w in Take(5)) yield return w; foreach (var w in Walk(At(-9.2, 0, 3))) yield return w; IRope Lead() => Seen.Ropes.FirstOrDefault(r => r.A.Tie == RopeTie.Entity || r.B.Tie == RopeTie.Entity); Key("sneak", true); yield return .3; bool sees6 = false; for (int i = 0; i < 8 && Lead() != null; i++) { Look(Lead().PointAt(Lead().A.Tie == RopeTie.Entity ? .05 : Lead().Length - .05)); yield return .05; } sees6 = touch.Aimed != null && touch.Aimed.Id == Lead()?.Id && touch.End != 0; string line = touch.Hint.Replace("\n", " / ");
+            bool keeps = (bool)mouse.Invoke(game, new object[] { EnumMouseButton.Right, true }); yield return .12; Press(false); yield return .4; Key("sneak", false); foreach (var w in Shot("t4-at-a-goat", true)) yield return w;
+            Check("Shift and a click on a rope at an animal stays with the rope and says how it comes off", sees6 && keeps && Lead() != null && says.SequenceEqual(new[] { "knot-animal" }), $"the end in view {sees6}, kept {keeps}, still tied {Lead() != null}, told {string.Join(" ", says)}, the hint: {line}");
         }
 
         // ------------------------------------------------------------ a drawbridge

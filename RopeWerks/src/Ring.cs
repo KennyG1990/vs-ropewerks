@@ -432,8 +432,11 @@ namespace RopeWerks
             return false;
         }
 
-        /// <summary>Whether somebody is in a group that this player is in now, on the server or away.</summary>
-        public static bool SameGroup(ICoreAPI api, IServerPlayer by, string uid) => (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(uid)?.PlayerGroupMemberships is { } theirs && by?.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid));
+        /// <summary>Whether somebody is in a group that this player is in now, on the server or away. A group that anybody may join makes no friends.</summary>
+        public static bool SameGroup(ICoreAPI api, IServerPlayer by, string uid) => (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(uid)?.PlayerGroupMemberships is { } theirs && by?.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid) && !OpenToAll(api, g.GroupUid));
+
+        /// <summary>Whether everybody gets into this group by a command, without being asked in. The game calls that its join policy.</summary>
+        public static bool OpenToAll(ICoreAPI api, int group) => (api as ICoreServerAPI)?.Groups?.PlayerGroupsById is { } all && all.TryGetValue(group, out var g) && g?.JoinPolicy == "everyone";
 
         /// <summary>
         /// Aboard no land claim says whose a load is. The rings on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.

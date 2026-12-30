@@ -235,6 +235,31 @@ namespace RopeWerks
         RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was, double lets) { double own = r.Spec.KgPerBlock * 9.81 * 1.1; lets = Math.Min(lets, 60); return was != null && was.OutAtMost == lets && Math.Abs(was.HoldsPerBlock - own) < 1e-6 ? was : new() { Holds = Loose, HoldsPerBlock = own, OutAtMost = lets }; }
         static readonly RopeDrive stopped = new() { Holds = BrakeHolds }, caught = new() { Holds = BrakeHolds, OutAtMost = 0 }, slow = new() { Holds = Loose, OutAtMost = Slow }, wound = new() { Holds = Loose, OutAtMost = 0, Pulls = Crank, InAtMost = CrankSpeed, Power = CrankPower };
 
+        /// <summary>An empty lifting hook pulls its rope off a loose drum until it lies on something. The rope is reckoned without the hook, so its own weight does it here, and only as long as the hook hangs.</summary>
+        static readonly RopeDrive[] light = Lets.Select(l => new RopeDrive { Holds = 0, OutAtMost = Math.Min(l, Easy) }).ToArray(); static readonly RopeDrive lightSlow = new() { Holds = 0, OutAtMost = Slow };
+        /// <summary>No faster than this with nothing on the hook, or the drum runs on when the hook lies down and throws the rope after it.</summary>
+        const double Easy = 2.4;
+        static bool Hooked(IRope r) => r.A.Tie == RopeTie.Loose && r.Length < r.Full - .01 && HookOps.HasHook(r, false);
+        /// <summary>The rope is straight all the way, or it goes over an edge and the last piece above the hook is tight and steep. Where the hook lies, that piece is the first to go slack.</summary>
+        static bool Hangs(IRope r)
+        {
+            if (Apart(r) > r.Length - .2) return true;
+            double s = Math.Min(.3, r.Length); var low = r.PointAt(0); var up = r.PointAt(s); return up.Y - low.Y > .6 * s && up.DistanceTo(low) > .85 * s;
+        }
+        double fedAt = -1, fedHigh; bool stuck;
+        /// <summary>What the drum gives has to let the hook down, or the rope only piles up in front of the winch: a hook that dangles over a rail does not pull a long piece of rope across the deck. Measured from the winch, so that a ship may roll.</summary>
+        bool Sinks(IRope r)
+        {
+            double high = r.PointAt(0).Y - r.PointAt(r.Length).Y;
+            if (fedAt < 0 || r.Length < fedAt || high < fedHigh - .1) (fedAt, fedHigh, stuck) = (r.Length, high, false); else if (r.Length > fedAt + .3) stuck = true;
+            return !stuck;
+        }
+        /// <summary>No rope on the hook. The list that all share does for that: it is a twentieth of a second old at most, and a winch left loose copies nothing.</summary>
+        bool Bare(IRope r) => HookOps.CountHookedToRope((system ??= Api.ModLoader.GetModSystem<RopeSystem>()).Now, r.Id, false) == 0;
+        bool Empty(IRope r) => Hooked(r) && Hangs(r) && Sinks(r) && Bare(r);
+        /// <summary>How fast a loose drum may run. An empty hook that has just come to lie there does not make it run on.</summary>
+        double Most(IRope r) => Walked(r) ? 60 : Hooked(r) && !(Hangs(r) && Sinks(r)) && Bare(r) ? Math.Min(Lets[Notch], Easy) : Lets[Notch];
+
         /// <summary>Somebody on their feet walks off with the end. The brake is for what hangs on the rope, not for them.</summary>
         bool Walked(IRope r) => r.A.Tie == RopeTie.Hand && Api.World.GetEntityById(r.A.EntityId) is { } who && (who.OnGround || r.Tension < 300);
 
@@ -365,7 +390,8 @@ namespace RopeWerks
             }
 
             bool held = heldUntil > Api.World.ElapsedMilliseconds; if (heldUntil != 0 && !held) { heldUntil = 0; Braked = true; MarkDirty(); }
-            atlas.DriveRope(r.Id, held ? paying ? slow : wound : Braked ? stopped : free = Free(r, free, Walked(r) ? 60 : Lets[Notch]));
+            if (Braked && !held) fedAt = -1;
+            atlas.DriveRope(r.Id, held ? paying ? Empty(r) ? lightSlow : slow : wound : Braked ? stopped : Empty(r) ? light[Notch] : free = Free(r, free, Most(r)));
             Creak(r);
         }
         void Creak(IRope r) { if (Math.Abs(r.Length - lastOut) > .45) { lastOut = r.Length; Sound("effect/woodswitch", 12); } }

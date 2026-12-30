@@ -85,8 +85,8 @@ Create a world with the playstyle **Creative Building**. Press `E`. In the inven
 
 | File | What it is |
 |---|---|
-| [Atlas Core 0.3.0-rc.11](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.11) | The physics. **Required.** |
-| [RopeWerks 0.1.0-rc.11](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.11) | This mod |
+| [Atlas Core 0.3.0-rc.12](https://github.com/KennyG1990/vs-atlas-core/releases/tag/v0.3.0-rc.12) | The physics. **Required**, 0.3.0-rc.11 or newer. |
+| [RopeWerks 0.1.0-rc.12](https://github.com/KennyG1990/vs-ropewerks/releases/tag/v0.1.0-rc.12) | This mod |
 | [Horizons & Hulls and Harbour 0.1.0-rc.9](https://github.com/KennyG1990/vs-horizons-hulls/releases/tag/v0.1.0-rc.9) | Airships and boats, and the practice harbour with the finished bridge. Not required. |
 
 On a server they go into the server's `Mods` folder, and every player needs them too. These are **release candidates**: tested hard, but not yet by crowds.
@@ -135,6 +135,7 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | Hold with `Shift` | Let out by hand |
 | Right-click the brake screw | Release faster. With `Shift`: slower. Five notches: 0.3, 0.6, 1.2, 2.4 blocks a second, and nothing holding it back |
 | `Ctrl` and right-click | Take the coil off |
+| A shaft into the side without the crank | A windmill does the work. A calm place wants a **large gear** in between: five and a half times the strength, at a fraction of the speed. Up to four windmills round its rim add up. Two at the ends of one axle fight each other |
 
 The lever on the winch shows what it is doing: back is reeling in, upright is locked, forward is releasing. Locked, it holds six tons. When a load has come to its stop, the winch locks by itself before the mill tears anything.
 
@@ -151,7 +152,7 @@ Two wheels, an endless rope, and buckets that go round all day. Ore comes down t
 | **The lever** | Right-click a wheel: run or hold. `Shift`: run the other way. `Ctrl`: take the whole line down, rope, buckets and all |
 | **The screw** | On top of a wheel, five notches. Tighter hangs less deep and slips less, and has less left before it breaks |
 
-It stops when a bucket would hit something, and the wheel says where. Nobody has to stay near it. A line over free land is open to everybody, so claim the land under the parts you want for yourself.
+It stops when a bucket would hit something, and the wheel says where. Without a mill it also stops when the box at the bottom is full, because the buckets come back up as heavy as they went down. Empty the ones on their way back, and it runs again. Nobody has to stay near it. A line over free land is open to everybody, so claim the land under the parts you want for yourself.
 
 ### What it bears
 
@@ -187,7 +188,7 @@ A coil is 10 blocks long. **In survival** you can have your first rope on the fi
 
 RopeWerks needs [Atlas Core](https://github.com/KennyG1990/vs-atlas-core), which does the physics, and nothing else. It works without ships. With [Horizons & Hulls](https://github.com/KennyG1990/vs-horizons-hulls) you can also moor an airship, rappel down from it and hang its balloon on real ropes.
 
-[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.11/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
+[What is planned](https://github.com/KennyG1990/vs-ropewerks/blob/v0.1.0-rc.12/docs/NORTH-STAR.md) · `RopeWerks` is the mod · `tools/make_assets.py` draws the textures and writes the recipes · `tools/build.py` builds it, `tools/test.py` tries every rope, winch, ring and drawbridge on a real server, `tools/hands.py` plays it in the real game with keys and mouse
 
 ## Licence
 

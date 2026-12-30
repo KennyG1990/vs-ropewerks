@@ -290,6 +290,7 @@ namespace RopeWerks
                 case CableAct.Unclamp:
                     line.Buckets.Remove(near); line.Weigh(); foreach (var s in goods.Append(BucketItem())) Give(s, by, by.Entity.Pos.XYZ); r.Dirty = true; break;
                 case CableAct.Put when slot is { Empty: false }:
+                    if (ItemCoil.RopeOf(slot.Itemstack) != null) { Tell("cable-bucket-tied"); return; }
                     var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!CableBoxes.Into(sapi.World, goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(line, near, goods); r.Dirty = true; break;
                 case CableAct.Take when goods.Count > 0:
                     var last = goods[^1]; goods.RemoveAt(goods.Count - 1); Give(last, by, by.Entity.Pos.XYZ); Fill(line, near, goods); r.Dirty = true; break;

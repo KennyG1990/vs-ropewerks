@@ -152,7 +152,7 @@ namespace RopeWerks
             if (Atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.InHand(by.Entity.EntityId), RopeEnd.Loose(), .8, full, new[] { hand, hand.AddCopy(look.X * .8, look.Y * .8, look.Z * .8) }) is not { } r) return;
             if (spliced) r.Note = HookOps.AddToken(HookOps.AddToken(r.Note, HookOps.SpliceAToken), HookOps.SpliceBToken); r.Note = HookOps.AddToken(r.Note, Fluke.B);
             Atlas.SetRopeLength(r.Id, length, full); var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d(); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3;
-            slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); UseUp(r, by); Sound("effect/swoosh", stand.XYZ);
+            slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); UseUp(r, by); Sound("effect/swoosh", stand.XYZ);
         }
 
         /// <summary>Hand over hand, as long as the button is held. Loose rope comes in quickly. When the grapnel itself is there, coil and grapnel are in the hands again.</summary>
@@ -195,7 +195,12 @@ namespace RopeWerks
                     var who = Thrower(r); if (who != null ? !sapi.World.Claims.TryAccess(who, cell, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(cell) is { Length: > 0 }) { t.Deaf = 1.5; return; }
                     Hold(RopeEnd.ToWorld(at, cell)); return;
                 }
-                foreach (var body in Atlas.GetAllBodies()) if (body.Position.DistanceTo(end) < body.BoundingRadius + 2 && Fluke.Bites(c => Ship(body.Id, c), body.WorldToLocal(end), body.DirectionToLocal(pull), out at, out cell)) { Hold(RopeEnd.ToBody(body.Id, at, cell)); return; }
+                foreach (var body in Atlas.GetAllBodies()) if (body.Position.DistanceTo(end) < body.BoundingRadius + 2 && Fluke.Bites(c => Ship(body.Id, c), body.WorldToLocal(end), body.DirectionToLocal(pull), out at, out cell))
+                {
+                    // With an animal at the other end that is a team, and a team asks the same whether it is tied or thrown.
+                    var to = RopeEnd.ToBody(body.Id, at, cell); if (!MayTeam(Thrower(r), r, to)) { t.Deaf = 1.5; return; }
+                    Hold(to); return;
+                }
                 return;
             }
             if (e.Cell == null) return; var here = e.Tie == RopeTie.Body ? Ship(e.BodyId, e.Cell) : World(e.Cell); if (here.Item1 == null) return; var way = e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } ship ? ship.DirectionToLocal(pull) : pull;

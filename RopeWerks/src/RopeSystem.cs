@@ -233,6 +233,7 @@ namespace RopeWerks
                 // Its rope was coiled up or torn from the hand a moment ago: there is nothing left here to tie.
                 if (Atlas.GetRope(id) is not { } rope || !InHandOf(rope, by)) { Forget(by, id); return; }
                 bool onWinch = OnWinch(rope);
+                if (!MayTeam(by, rope, end)) return;
                 if (reevePulley)
                 {
                     double farPulley = PathLength(rope, at, onWinch);
@@ -302,7 +303,7 @@ namespace RopeWerks
                 var made = Atlas.AddRope(coil.SpecOf(slot.Itemstack), end, RopeEnd.InHand(by.Entity.EntityId), Math.Min(full, Math.Max(.6, at.DistanceTo(Atlas.PosInWorld(by.Entity).XYZ.Add(0, 1.1, 0)) * 1.05 + .3)), full);
                 if (made == null) return;
                 if (spliced) made.Note = HookOps.AddToken(HookOps.AddToken(made.Note, HookOps.SpliceAToken), HookOps.SpliceBToken);
-                slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N")); slot.MarkDirty();
+                slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N")); slot.MarkDirty();
                 Sound("effect/ropestretch", at);
                 return;
             }
@@ -411,20 +412,111 @@ namespace RopeWerks
 
         /// <summary>
         /// A harness belongs to whoever put it on, and to their group, and the owner of the animal itself always may. The animal says so in its watched attributes, without a reference to the mod that harnesses it:
-        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. A harness from before the groups were written down goes by those that its owner is in now.
+        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. A group counts as it is now: whoever joins later is a friend, whoever has left is none. The groups on the harness only speak for an owner that this server knows nothing about.
         /// When nobody's name is on the harness, everybody may. The animal's own owner is what the game writes: ownedby, uid.
         /// </summary>
         bool MayHitch(IServerPlayer by, Entity animal)
         {
             string owner = animal.WatchedAttributes.GetString("atlasHarnessOwner"); if (string.IsNullOrEmpty(owner) || owner == by.PlayerUID || by.WorldData?.CurrentGameMode == EnumGameMode.Creative || animal.WatchedAttributes.GetTreeAttribute("ownedby")?.GetString("uid") == by.PlayerUID) return true;
-            if (animal.WatchedAttributes.GetString("atlasHarnessGroups") is not { } crew) return WeightOps.SameGroup(sapi, by, owner);
-            var groups = crew.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
+            return Friends(by, owner, animal.WatchedAttributes.GetString("atlasHarnessGroups"));
         }
 
-        /// <summary>Whether somebody may have the end of a rope in the hand whose other end is there. An animal follows whoever has its lead, and pulls what that is tied to next.</summary>
-        bool MayLead(IServerPlayer by, RopeEnd e)
+        /// <summary>Whether somebody shares a group with an owner as it is now. The ids of groups that were written down with the owner only speak for one that this server knows nothing about.</summary>
+        bool Friends(IServerPlayer by, string owner, string crew)
         {
-            if (e.Tie != RopeTie.Entity || sapi.World.GetEntityById(e.EntityId) is not { } animal || MayHitch(by, animal)) return true; Tell(by, "animal-not-yours"); return false;
+            if (sapi.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships != null) return WeightOps.SameGroup(sapi, by, owner);
+            var groups = crew?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups?.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString()) && !WeightOps.OpenToAll(sapi, g.GroupUid)) == true;
+        }
+
+        /// <summary>
+        /// Whether the land lets somebody handle a rope at an animal. Their own animal in their own harness asks nobody: whoever drives through a town they have no rights in would else stand there with a team that they cannot untie.
+        /// What the other end is tied to is asked as ever, and a sled as well: <see cref="MayTeam"/>.
+        /// </summary>
+        bool LandLets(IServerPlayer by, Entity animal)
+        {
+            var says = animal.WatchedAttributes; string master = says.GetTreeAttribute("ownedby")?.GetString("uid");
+            if (says.GetBool("atlasHarnessed") && says.GetString("atlasHarnessOwner") == by.PlayerUID && (string.IsNullOrEmpty(master) || master == by.PlayerUID)) return true;
+            return sapi.World.Claims.TryAccess(by, animal.Pos.AsBlockPos, EnumBlockAccessFlags.Use);
+        }
+
+        /// <summary>
+        /// Whether a rope may join these two ends. Only for an animal before a sled or a cart: that stands on somebody's land as a chest does, and a stranger's animal before it would keep its own people from it.
+        /// Whoever readied a sled or a cart or drove it last may always, and so may the owner of a ship: <see cref="TheirSled"/>.
+        /// Nobody is given for a grapnel whose thrower is not here any more: then it may only where the land is nobody's.
+        /// </summary>
+        bool MayTeam(IServerPlayer by, RopeEnd one, RopeEnd other)
+        {
+            if (one.Tie == RopeTie.Body) (one, other) = (other, one);
+            if (one.Tie != RopeTie.Entity || other.Tie != RopeTie.Body || Atlas.GetBody(other.BodyId) is not { } sled) return true;
+            if (TheirSled(by, sled)) return true; var land = Land(other);
+            return by != null ? sapi.World.Claims.TryAccess(by, land, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(land) is not { Length: > 0 };
+        }
+
+        /// <summary>
+        /// Whether somebody readied this sled or cart or drove it last, or owns this ship, alone or with their group. SledWerks and Horizons &amp; Hulls write that on it, and nothing else is needed from them.
+        /// On a ship with an owner the last driver has no say: they may have sat down there while she was open to everybody.
+        /// </summary>
+        bool TheirSled(IServerPlayer by, ISubGridBody sled) => by != null && (ShipOwner(sled) is { } ship ? ship.Uid == by.PlayerUID || Friends(by, ship.Uid, ship.Crew) : Drivers(sled).Contains(by.PlayerUID));
+
+        /// <summary>Whether a vehicle says nowhere whose it is, or is a ship that her owner has opened to everybody.</summary>
+        static bool Nobodys(ISubGridBody sled) => ShipOwner(sled) is { } ship ? ship.Open : !Drivers(sled).Any();
+        static IEnumerable<string> Drivers(ISubGridBody sled) => new[] { "sledwerks.readiedby", "sledwerks.drivenby", "horizonshulls.lastdriver" }.Select(tag => sled.Tags.TryGetValue(tag, out var who) ? who : null).Where(who => !string.IsNullOrEmpty(who));
+
+        /// <summary>The owner of a ship as Horizons &amp; Hulls writes it: 1 when she is open to everybody, the ids of the owner's groups with commas between, and the player id, with semicolons between the three.</summary>
+        static (bool Open, string Crew, string Uid)? ShipOwner(ISubGridBody body) => body.Tags.TryGetValue("horizonshulls.owner", out var text) && text?.Split(';', 3) is { Length: 3 } says && says[2] != "" ? (says[0] == "1", says[1], says[2]) : null;
+
+        /// <summary>The place on the land that an end is tied at. Of something aboard it is the place where it is now.</summary>
+        BlockPos Land(RopeEnd e)
+        {
+            if (e.Tie == RopeTie.World && e.Cell != null) return e.Cell;
+            var at = e.Tie == RopeTie.Body && e.Cell is { } c ? Atlas.GetBody(e.BodyId)?.LocalToWorld(new Vec3d(c.X + .5, c.Y + .5, c.Z + .5)) : Where(e);
+            return at == null ? null : new BlockPos((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z), 0);
+        }
+
+        /// <summary>
+        /// Whether somebody may take this rope off an animal, by rolling it up or by cutting it. Only whoever may hitch an animal lets it go: on open land anybody could else take one out of a team.
+        /// Three may although it is not theirs, or it would stand in their way for good: whoever the sled, cart or ship before it belongs to, whoever may build on claimed land where one of the ends is, and whoever has an animal of their own at the other end.
+        /// Of a vehicle that says nowhere whose it is, and of a ship that is open to everybody, everybody takes an animal off. Its owner would else never get rid of one that somebody tied there.
+        /// An animal that only hangs on a hook of this rope is not asked about. It keeps its lead, and nobody else gets that into the hand. Nor is one that a harpoon has hit: that line is no lead.
+        /// </summary>
+        bool MayFree(IServerPlayer by, IRope r)
+        {
+            if (IsHarpoonRope(r)) return true;
+            var ends = new[] { r.A, r.B }; var animals = ends.Where(e => e.Tie == RopeTie.Entity).Select(e => sapi.World.GetEntityById(e.EntityId)).Where(a => a != null).ToList();
+            if (animals.All(a => MayHitch(by, a)) || animals.Any(a => !string.IsNullOrEmpty(a.WatchedAttributes.GetString("atlasHarnessOwner")) && MayHitch(by, a))) return true;
+            foreach (var e in ends)
+            {
+                if (e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } sled && (TheirSled(by, sled) || Nobodys(sled))) return true;
+                if (Land(e) is { } land && sapi.World.Claims.Get(land) is { Length: > 0 } && sapi.World.Claims.TestAccess(by, land, EnumBlockAccessFlags.BuildOrBreak) == EnumWorldAccessResponse.Granted) return true;
+            }
+            Tell(by, "animal-not-yours"); return false;
+        }
+
+        /// <summary>Whether a rope may get one more end or one more bend there, for everything that it is joined to already.</summary>
+        bool MayTeam(IServerPlayer by, IRope r, RopeEnd end) => Together(r).All(e => MayTeam(by, e, end));
+
+        /// <summary>Whether somebody may have an end of this rope in the hand. An animal follows whoever has its lead, and pulls what that is tied to next.</summary>
+        bool MayLead(IServerPlayer by, IRope r)
+        {
+            foreach (var e in Together(r)) if (e.Tie == RopeTie.Entity && sapi.World.GetEntityById(e.EntityId) is { } animal && !MayHitch(by, animal)) { Tell(by, "animal-not-yours"); return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// Everything a rope is joined to: both of its ends and what it runs round, and the same of every rope that hangs on it by a hook or that it hangs on.
+        /// An animal pulls all of that together, so who asks only about the other end is told nothing about an animal behind a hook.
+        /// </summary>
+        List<RopeEnd> Together(IRope r)
+        {
+            var all = new List<RopeEnd>(); var seen = new HashSet<Guid>(); var next = new Stack<IRope>(); next.Push(r);
+            while (next.Count > 0)
+            {
+                if (next.Pop() is not { } rope || !seen.Add(rope.Id)) continue;
+                all.Add(rope.A); all.Add(rope.B); if (rope.Guides != null) foreach (var way in rope.Guides) all.Add(way.At);
+                if (rope.A.Tie == RopeTie.Hook) next.Push(Atlas.GetRope(rope.A.HookRopeId)); if (rope.B.Tie == RopeTie.Hook) next.Push(Atlas.GetRope(rope.B.HookRopeId));
+                if (HookOps.HasHook(rope, false) || HookOps.HasHook(rope, true)) foreach (var on in Atlas.Ropes) if (on.A.Tie == RopeTie.Hook && on.A.HookRopeId == rope.Id || on.B.Tie == RopeTie.Hook && on.B.HookRopeId == rope.Id) next.Push(on);
+            }
+            return all;
         }
 
         /// <summary>Ties a coil of rope or chain directly to a harnessed draft animal (zero-DLL via WatchedAttributes).</summary>
@@ -434,7 +526,7 @@ namespace RopeWerks
             if (slot?.Itemstack?.Collectible is not ItemCoil coil || coil.Ladder) return false;
             if (!target.WatchedAttributes.GetBool("atlasHarnessed")) { Tell(by, "animal-not-harnessed"); return false; }
             if (!MayHitch(by, target)) { Tell(by, "animal-not-yours"); return false; }
-            if (!sapi.World.Claims.TryAccess(by, target.Pos.AsBlockPos, EnumBlockAccessFlags.Use)) return false;
+            if (!LandLets(by, target)) return false;
             double hitchY = GameMath.Clamp(target.WatchedAttributes.GetDouble("atlasHitchY", 0.9), 0.2, 3.0);
             var end = RopeEnd.ToEntity(target.EntityId, new Vec3d(0, hitchY, 0), 0);
             var at = Where(end);
@@ -448,6 +540,7 @@ namespace RopeWerks
                 bool onWinch = OnWinch(rope);
                 var farEnd = onWinch ? rope.B : rope.A;
                 if (farEnd.Tie == RopeTie.Entity && farEnd.EntityId == target.EntityId) return false;
+                if (!MayTeam(by, rope, end)) return false;
                 double far = PathLength(rope, at, onWinch);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
                 double length = Math.Max(.8, Math.Min(rope.Full, far * 1.003 + .05));
@@ -465,7 +558,7 @@ namespace RopeWerks
             var made = Atlas.AddRope(coil.SpecOf(slot.Itemstack), end, RopeEnd.InHand(by.Entity.EntityId), initLen, full);
             if (made == null) return false;
             if (spliced) made.Note = HookOps.AddToken(HookOps.AddToken(made.Note, HookOps.SpliceAToken), HookOps.SpliceBToken);
-            slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N"));
+            slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, made.Id.ToString("N"));
             slot.MarkDirty();
             Sound("effect/ropestretch", at);
             return true;
@@ -481,6 +574,7 @@ namespace RopeWerks
             if (blk is BlockPulley) { Tell(by, "capstan-not-pulley"); return false; }
             if (EndAt(by, sel) is not { } end || Where(end) is not { } at) return false;
             bool onWinch = OnWinch(rope);
+            if (!MayTeam(by, rope, end)) return false;
             double far = PathLength(rope, at, onWinch);
             if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return false; }
             double mu = rope.Spec.Chain ? 0.14 : 0.22;
@@ -674,7 +768,8 @@ namespace RopeWerks
                 if (hAt.DistanceTo(eye) > Math.Min(by.WorldData.PickingRange, Reach) + 3) return;
                 var targetFar = m.TargetEndB ? target.A : target.B;
                 if (targetFar.Tie == RopeTie.Hook) return;
-                if (targetFar.Tie == RopeTie.World && targetFar.Cell != null && !sapi.World.Claims.TryAccess(by, targetFar.Cell, EnumBlockAccessFlags.Use)) return;
+                if (!MayUse(by, targetFar) || !MayLead(by, target)) return;
+                var ours = Together(r); if (!Together(target).All(e => ours.All(o => MayTeam(by, o, e)))) return;
                 if (HookOps.CountHookedToRope(Atlas, tid, m.TargetEndB) >= HookOps.MaxRopes) { Tell(by, "hook-full"); return; }
                 double far = PathLength(r, hAt, false);
                 if (far > r.Full + .02) { Tell(by, "too-short", r.Full.ToString("0.#"), far.ToString("0.#")); return; }
@@ -691,7 +786,7 @@ namespace RopeWerks
             if (m.What == RopeAct.Cut) { Cut(by, r, m.Along); return; }
             var end = m.EndB ? r.B : r.A;
             if (end.Tie == RopeTie.World && end.Cell != null && !sapi.World.Claims.TryAccess(by, end.Cell, EnumBlockAccessFlags.Use)) return;
-            if (end.Tie == RopeTie.Entity && sapi.World.GetEntityById(end.EntityId) is { } endEnt && !sapi.World.Claims.TryAccess(by, endEnt.Pos.AsBlockPos, EnumBlockAccessFlags.Use)) return;
+            if (end.Tie == RopeTie.Entity && sapi.World.GetEntityById(end.EntityId) is { } endEnt && !LandLets(by, endEnt)) return;
             switch (m.What)
             {
                 case RopeAct.FitHook:
@@ -700,7 +795,7 @@ namespace RopeWerks
                     var hSlot = by.InventoryManager.ActiveHotbarSlot;
                     if (!HookOps.IsHookItem(hSlot?.Itemstack)) return;
                     var otherFit = m.EndB ? r.A : r.B;
-                    if (otherFit.Tie == RopeTie.World && otherFit.Cell != null && !sapi.World.Claims.TryAccess(by, otherFit.Cell, EnumBlockAccessFlags.Use)) return;
+                    if (!MayUse(by, otherFit) || !MayLead(by, r)) return;
                     r.Note = HookOps.AddToken(r.Note, m.EndB ? HookOps.HookBToken : HookOps.HookAToken);
                     if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { hSlot.TakeOut(1); hSlot.MarkDirty(); }
                     Sound("effect/latch", at);
@@ -754,7 +849,7 @@ namespace RopeWerks
                     break;
                 case RopeAct.TakeEnd:
                     if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false } kind) return;
-                    if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return; if (!MayLead(by, m.EndB ? r.A : r.B)) return;
+                    if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return; if (!MayLead(by, r)) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
                     // The coil is always at end B. A rope is not turned round in somebody's hand: one pair of hands holds it, and the other end waits.
@@ -844,7 +939,7 @@ namespace RopeWerks
             if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return; }
             if (r.A.Tie == RopeTie.Hand || r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
             var stays = endB ? r.A : r.B; if (!MayUse(by, stays)) return;
-            if (!MayLead(by, stays)) return;
+            if (!MayLead(by, r)) return;
             if (InUse(r)) { Tell(by, "in-use"); return; }
             // A lashing lies over the cargo only while both of its knots hold.
             bool lashed = HookOps.HasToken(r.Note, Lashing.Token); var hand = HandOf(by.Entity);
@@ -874,7 +969,7 @@ namespace RopeWerks
 
         /// <summary>
         /// Rolls a rope up from one of its ends, and hooks and grapnel come back with it. At a winch the end comes off its post, or a hook off the end, and the rope stays on the drum.
-        /// Whoever may not do it is told why. Asked are claims at both ends, who hangs on it, who holds it and how hard it pulls. How far away they stand is not asked. True when something has been done.
+        /// Whoever may not do it is told why. Asked are claims at both ends, whose animal is tied to it, who hangs on it, who holds it and how hard it pulls. How far away they stand is not asked. True when something has been done.
         /// </summary>
         public bool CoilUp(IServerPlayer by, IRope r, bool endB)
         {
@@ -884,6 +979,7 @@ namespace RopeWerks
             if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return false; }
             // Nobody coils up what somebody else holds in the hand.
             if (HeldByOther(r, by)) { Tell(by, "held"); return false; }
+            if (!MayFree(by, r)) return false;
             // Off its post, or unhook the fitted hook on a loose winch end, while keeping the line on the drum.
             if (OnWinch(r))
             {
@@ -920,7 +1016,7 @@ namespace RopeWerks
         bool MayUse(IServerPlayer by, RopeEnd e) => e switch
         {
             { Tie: RopeTie.World, Cell: { } cell } => sapi.World.Claims.TryAccess(by, cell, EnumBlockAccessFlags.Use),
-            { Tie: RopeTie.Entity } when sapi.World.GetEntityById(e.EntityId) is { } entity => sapi.World.Claims.TryAccess(by, entity.Pos.AsBlockPos, EnumBlockAccessFlags.Use),
+            { Tie: RopeTie.Entity } when sapi.World.GetEntityById(e.EntityId) is { } entity => LandLets(by, entity),
             _ => true
         };
 
@@ -942,8 +1038,9 @@ namespace RopeWerks
             foreach (var e in new[] { r.A, r.B })
             {
                 if (e.Tie == RopeTie.World && e.Cell != null && !sapi.World.Claims.TryAccess(by, e.Cell, EnumBlockAccessFlags.Use)) return;
-                if (e.Tie == RopeTie.Entity && sapi.World.GetEntityById(e.EntityId) is { } cutEnt && !sapi.World.Claims.TryAccess(by, cutEnt.Pos.AsBlockPos, EnumBlockAccessFlags.Use)) return;
+                if (e.Tie == RopeTie.Entity && sapi.World.GetEntityById(e.EntityId) is { } cutEnt && !LandLets(by, cutEnt)) return;
             }
+            if (!MayFree(by, r)) return;
             var at = r.PointAt(along); var id = r.Id;
             if (Atlas.PartRope(id, along) is not { } two) { Tell(by, "cut-end"); return; }
             // Whoever has the end in the hand has it still. It is another rope now.

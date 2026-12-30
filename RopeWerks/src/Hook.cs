@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using AtlasCore.Api;
@@ -75,9 +76,13 @@ namespace RopeWerks
 
         public static int CountHookedToRope(IAtlasPhysicsApi atlas, Guid parentRopeId, bool endB)
         {
-            if (atlas == null) return 0;
+            return atlas == null ? 0 : CountHookedToRope(atlas.Ropes, parentRopeId, endB);
+        }
+
+        internal static int CountHookedToRope(IEnumerable<IRope> ropes, Guid parentRopeId, bool endB)
+        {
             int n = 0;
-            foreach (var r in atlas.Ropes)
+            foreach (var r in ropes)
             {
                 if (r.A.Tie == RopeTie.Hook && r.A.HookRopeId == parentRopeId && r.A.HookEndB == endB) n++;
                 if (r.B.Tie == RopeTie.Hook && r.B.HookRopeId == parentRopeId && r.B.HookEndB == endB) n++;
