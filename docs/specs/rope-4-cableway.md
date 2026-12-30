@@ -18,7 +18,7 @@ Nothing here is a machine with a button. How fast and how much follows from the 
 
 ## The sums
 
-- **Sag.** Between two supports a rope that is pulled with T hangs by `f = (w + q) · L² / (8 · T)`: w is its own weight a block, q the weight of the buckets spread over the span, L the span. Twice the span hangs four times as deep.
+- **Sag.** Between two supports a rope that is pulled with T hangs by `f = (w + q) · L² / (8 · T)`: w is its own weight a block, q the weight of the buckets spread over the span, L the span. Twice the span hangs four times as deep. A heavy load on a slack rope hangs deeper than that, as a chain does, because the pull in the middle is less than at the ends: a full span of 60 blocks 12.3 blocks instead of 8.9. Pulled with less than three quarters of what it weighs, a span comes down to the ground.
 - **Pull.** The screw keeps the pull the same, as the weight in a real station does. On a slope the weight of rope and buckets comes on top, so the highest place pulls hardest. More than the rope bears, and it parts there.
 - **Speed.** `v = 2π · r · turns`. At 24 turns a minute that is 2 blocks a second.
 - **Goods an hour.** `v / spacing · what a bucket holds`.
@@ -36,9 +36,15 @@ Nothing here is a machine with a button. How fast and how much follows from the 
 
 ## Cost, and nobody at home
 
-One number for a line moves: how far it has gone round. Everything else follows from it. Less than 0.05 ms a tick for ten lines with twenty buckets each.
+One number for a line moves: how far it has gone round. Everything else follows from it. Less than 0.05 ms a tick for ten lines with twenty buckets each. Whoever is more than 320 blocks from a line hears nothing of it, and a bucket that is filled or emptied is sent alone, not with the whole line.
 
-A line runs on when nobody is near. What was in the box at the chute goes across, and what arrives waits at the tipping post until its box is there again. A box far from everybody gets nothing new, because whatever fills it stands still as well.
+A line runs on when nobody is near. What was in the box at the chute goes across, and what arrives waits at the tipping post until its box is there again. A box far from everybody gets nothing new, because whatever fills it stands still as well. A line at rest whose shaft is out of sight does not start, and says so.
+
+**One book for each box, not for each post.** What was in a box when its land was put away, what was taken since and what arrived is written down once for the box, however many chutes and lines share it, and it stays written down when the line is gone. The box gets it before anybody can open it. With a book for each chute, two chutes hand out the same goods twice.
+
+**Land.** A post works with a box on somebody's land only when it stands on land of the same owner. Otherwise it says so.
+
+**What falls, falls where somebody is.** A line that comes down with its other end out of sight drops rope and buckets where it broke. Things that fall onto land that is put away are not saved by the game.
 
 ## Order
 
