@@ -55,7 +55,7 @@ namespace RopeHands
             harmony.Patch(AccessTools.Method("Vintagestory.Client.NoObf.SystemPlayerControl:SendServerPackets"), prefix: new HarmonyMethod(typeof(Hands), nameof(KeysReachThePlayer))); harmony.Patch(AccessTools.PropertyGetter(capi.Input.GetType(), "MouseGrabbed"), postfix: new HarmonyMethod(typeof(Hands), nameof(HoldsTheMouse)));
             api.ChatCommands.Create("hands").WithArgs(api.ChatCommands.Parsers.Word("part")).HandleWith(a =>
             {
-                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "cable" => Cable(), "grapnel" => Grapnel(), "lift" => Lift(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
+                capi.Settings.Bool["immersiveMouseMode"] = true; capi.Input.MouseWorldInteractAnyway = true; run = ((string)a[0] switch { "cargo" => Cargo(), "winch" => Winch(), "bridge" => Bridge(), "animal" => Animal(), "cable" => Cable(), "grapnel" => Grapnel(), "lift" => Lift(), "knife" => Knife(), "zip" => Zip(), _ => throw new Exception("no such part") }).GetEnumerator(); wait = 0; return TextCommandResult.Success("ok");
             });
         }
         public override void Dispose() { harmony?.UnpatchAll("ropehands"); me = null; }

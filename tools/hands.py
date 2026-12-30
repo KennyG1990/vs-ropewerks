@@ -1,5 +1,5 @@
 """Play with ropes in the real game window (the dev editor without a screen), with keys and mouse. Needs the vs-live repository beside this one, and the game lock.
-Usage: hands.py cargo,winch,bridge,animal ZIP... one after the other in the same world. The ZIPs are the mods to play with: Atlas Core, RopeWerks, and SledWerks for cargo. Rope Hands is built and added here. SIZE=1280x720 is optional.
+Usage: hands.py cargo,winch,bridge,animal,cable,grapnel,lift,knife,zip ZIP... one after the other in the same world. The ZIPs are the mods to play with: Atlas Core, RopeWerks, and SledWerks for cargo. Rope Hands is built and added here. SIZE=1280x720 is optional.
 Pictures and logs stay in run/hands."""
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid, zipfile
 from pathlib import Path
