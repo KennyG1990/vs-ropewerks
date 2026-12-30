@@ -722,13 +722,18 @@ namespace RopeWerks
             var oriented = world.GetBlock(CodeWithVariant("side", face.Code)) ?? this;
             if (!oriented.CanPlaceBlock(world, byPlayer, blockSel, ref failureCode)) return false;
             if (!oriented.DoPlaceBlock(world, byPlayer, blockSel, itemstack)) return false;
-            if (byPlayer?.PlayerUID is { Length: > 0 } uid && world.BlockAccessor.GetBlockEntity(blockSel.Position) is RingEntity re)
+            if (byPlayer?.PlayerUID is { Length: > 0 } uid && world.BlockAccessor.GetBlockEntity(blockSel.Position) is RingEntity re && !Theirs(world, byPlayer as IServerPlayer, hostPos, face))
             {
                 re.OwnerUid = uid;
                 re.MarkDirty(false);
             }
             return true;
         }
+
+        /// <summary>Whether this is cargo aboard that somebody else has a ring on. One more ring does not make it the property of whoever bolts it on.</summary>
+        bool Theirs(IWorldAccessor world, IServerPlayer by, BlockPos host, BlockFacing side)
+            => by != null && api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) && raw is IAtlasPhysicsApi atlas && atlas.TryFindAboard(host, out var ship, out var cell)
+            && WeightOps.CollectRingLoadAboard(world, atlas, ship, cell.AddCopy(side), side) is { } cells && !WeightOps.MayCastOff(api, atlas, ship, cells, by);
 
         public override ItemStack OnPickBlock(IWorldAccessor world, BlockPos pos)
         {

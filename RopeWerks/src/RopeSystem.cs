@@ -515,7 +515,7 @@ namespace RopeWerks
                     var holder = (sapi.World.GetEntityById(r.A.EntityId) as EntityPlayer)?.Player as IServerPlayer;
                     double wHoldLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, false), r.Spec.Chain);
                     if (holder != null && holder.Entity.Alive && ItemCoil.RopeOf(holder.InventoryManager.ActiveHotbarSlot?.Itemstack) == r.Id && r.Tension < wHoldLimit) continue;
-                    bool torn = holder != null && r.Tension >= wHoldLimit; Atlas.ClearRopeGuides(r.Id); Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (holder != null) { Forget(holder, r.Id); if (torn) Tell(holder, "winch-slipped"); }
+                    bool torn = holder != null && r.Tension >= wHoldLimit; Atlas.ClearRopeGuides(r.Id); Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (holder != null) { Forget(holder, r.Id); if (torn) Tell(holder, !Lets(r) ? "winch-slipped" : r.Length > r.Full - .1 ? "slipped" : "winch-slow"); }
                     continue;
                 }
                 if (r.B.Tie != RopeTie.Hand) continue;
@@ -553,6 +553,8 @@ namespace RopeWerks
             string head = semi >= 0 ? note.Substring(0, semi) : note;
             return head.StartsWith("fangforge:harpoon:", StringComparison.Ordinal) ? head : "";
         }
+        /// <summary>Whether the winch of this rope is set to let it out.</summary>
+        bool Lets(IRope r) => WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 };
         /// <summary>Where Atlas Core has the hand that holds a rope: in front of somebody, to the right, two thirds as high as the eyes.</summary>
         Vec3d HandOf(Entity e) { var p = Atlas.PosInWorld(e); double s = Math.Sin(p.Yaw), c = Math.Cos(p.Yaw); return new(p.X + s * .4 - c * .28, p.Y + (e.LocalEyePos?.Y ?? 1.6) * .68, p.Z + c * .4 + s * .28); }
         static bool InHandOf(IRope r, IServerPlayer p) => (OnWinch(r) ? r.A : r.B) is { Tie: RopeTie.Hand } e && e.EntityId == p.Entity?.EntityId;
@@ -722,9 +724,9 @@ namespace RopeWerks
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
                     // Only a short end hangs out of a winch. How far is it from the drum to the hand, and does as much come out?
                     double reach = OnWinch(r) ? r.PointAt(r.Length).DistanceTo(HandOf(by.Entity)) : 0;
-                    if (reach > (WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 } ? r.Full : r.Length) + .3 && OnWinch(r)) { Tell(by, "winch-slipped"); return; }
+                    if (OnWinch(r) && !Lets(r) && reach > r.Length + .02) { Tell(by, "winch-slipped"); return; } if (reach > r.Full + .3) { Tell(by, "slipped"); return; }
                     // As much comes off the drum as it takes to reach the hand, and some slack. Too short by a hand's breadth it would be tons, and an iron chain snaps.
-                    if (reach > r.Length - .3) Atlas.SetRopeLength(id, Math.Min(reach * 1.04 + .35, r.Full), r.Full);
+                    if (OnWinch(r) && Lets(r) && reach > r.Length - .3) Atlas.SetRopeLength(id, Math.Min(reach * 1.04 + .35, r.Full), r.Full);
                     bool splicedPicked = HookOps.HasSplice(r, m.EndB);
                     if (!m.EndB && !OnWinch(r)) Atlas.TurnRope(id);
                     slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r), splicedPicked); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, id.ToString("N")); slot.MarkDirty();
