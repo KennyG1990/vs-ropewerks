@@ -135,6 +135,7 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | Hold with `Shift` | Let out by hand |
 | Right-click the brake screw | Release faster. With `Shift`: slower. Five notches: 0.3, 0.6, 1.2, 2.4 blocks a second, and nothing holding it back |
 | `Ctrl` and right-click | Take the coil off |
+| A shaft into the side without the crank | A windmill does the work. A calm place wants a **large gear** in between: five and a half times the strength, at a fraction of the speed. Up to four windmills round its rim add up. Two at the ends of one axle fight each other |
 
 The lever on the winch shows what it is doing: back is reeling in, upright is locked, forward is releasing. Locked, it holds six tons. When a load has come to its stop, the winch locks by itself before the mill tears anything.
 

@@ -288,6 +288,21 @@ namespace RopeRobot
             }
             Check("the shaft lifts a ton and nearly three, and the heavy one more slowly", speeds[0] > .05 && speeds[1] > .02 && speeds[1] < speeds[0] * .9, $"{speeds[0]:0.00} blocks a second with 900 kg, {speeds[1]:0.00} with {load.Mass:0} kg, {W().Power.Turns:0.0} turns a minute at the end, gear {W().Gear}"); if (W().Gear == 0) Click(who, at); ba.BreakBlock(at.AddCopy(WinchPower.End(ba.GetBlock(at))), null); for (int i = 0; i < 20; i++) { Run(.05); yield return .05; } double left = r.Length; Run(5);
             Check("the shaft breaks, and the winch locks itself", W().Gear == 0 && Math.Abs(r.Length - left) < .05, $"gear {W().Gear}, slipped {r.Length - left:0.00}");
+            foreach (var w in Mills()) yield return w;
+        }
+
+        /// <summary>What the winch says in the handbook about several mills and the large gear. That is the game's doing, so this tells when it no longer holds.</summary>
+        IEnumerable<double> Mills()
+        {
+            var kind = typeof(BEBehaviorWindmillRotor); void Put(BEBehaviorWindmillRotor m, string field, object to) => HarmonyLib.AccessTools.Field(kind, field).SetValue(m, to);
+            BEBehaviorWindmillRotor Mill(string of, int sails, string side, int x, int y) { var m = ba.GetBlockEntity(Set($"windmillrotor-{of}-{side}", x, y, 0)).GetBehavior<BEBehaviorWindmillRotor>(); Put(m, "sailLength", sails); return m; }
+            // What all of them together put on the shaft of this one while it stands, in the same wind for each.
+            double Pull(BEBehaviorWindmillRotor of) { if (of.Network == null) return double.NaN; foreach (var m in of.Network.nodes.Values.OfType<BEBehaviorWindmillRotor>()) { Put(m, "windSpeed", .3); Put(m, "capableSpeed", .3); Put(m, "turbulenceExposed", false); } return Math.Abs(of.Network.nodes.Values.Sum(n => (double)n.GearedRatio * n.GetTorque(0, 0, out _))) / Math.Abs(of.GearedRatio); }
+            Set("angledgears-ww", -1, 14, 0); Set("angledgears-ee", 1, 14, 0); var hub = Set("largegear3", 0, 14, 0); foreach (int x in new[] { -3, -2, 2, 3 }) Set("woodenaxle-we", x, 14, 0); yield return .2;
+            var east = Mill("wood", 5, "east", 4, 14); yield return .2; double one = Pull(east), gear = ba.GetBlockEntity(hub).GetBehavior<BEBehaviorMPBase>() is { Network: { } net } big && net == east.Network ? Math.Abs(east.GearedRatio / big.GearedRatio) : double.NaN; var west = Mill("wood", 5, "west", -4, 14); yield return .2; double both = Pull(east);
+            Check("two windmills on the rim of a large gear add up, and its axle is five and a half times as strong", one > .1 && west.Network == east.Network && Math.Abs(both - 2 * one) < .01 * one && Math.Abs(gear - 5.5) < .01, $"one {one:0.000}, both {both:0.000}, gear {gear:0.00}, one network {west.Network == east.Network}");
+            for (int x = -2; x <= 2; x++) Set("woodenaxle-we", x, 24, 0); yield return .2; east = Mill("wood", 5, "east", 3, 24); yield return .2; one = Pull(east); west = Mill("wood", 5, "west", -3, 24); yield return .2; both = Pull(east);
+            Check("two windmills at the ends of one axle hold each other back", one > .1 && west.Network == east.Network && both < .01 * one, $"one {one:0.000}, both {both:0.000}, one network {west.Network == east.Network}");
         }
 
         // ------------------------------------------------------------ rings and loose weights

@@ -127,28 +127,28 @@ namespace RopeHands
             foreach (var w in Server(() => Yard.Player.Entity.TeleportToDouble(x0 + stand.X, y0 + stand.Y + .1, z0 + stand.Z))) yield return w; yield return 2.5;
         }
 
-        // ------------------------------------------------------------ a sled, timber on it, and a rope over the timber
+        // ------------------------------------------------------------ a raft on the grass, timber on it, and a rope over the timber
 
         IEnumerable<double> Cargo()
         {
             foreach (var w in Site(20, new Vec3d(-1.6, 0, 1.5))) yield return w;
             foreach (var w in Server(() =>
             {
-                for (int x = 0; x <= 2; x++) { foreach (int z in new[] { 0, 2 }) Set("sledwerks:sledrunner-iron-east", x, 0, z); for (int z = 0; z <= 2; z++) Set("sledwerks:sleddeck-east", x, 1, z); }
-                Set("sledwerks:sledhandlebar-east", 0, 2, 1); Set("chest-east", 1, 2, 1); foreach (int y in new[] { 2, 3 }) Set("planks-oak-ud", 2, y, 1); Give("ropewerks:coil-flax 14");
+                // Blocks of the game only: what another mod builds a sled of is its own affair and may change.
+                var b = Known.CreateBody("raft", At(0, 0, 0)); for (int x = 0; x <= 2; x++) for (int y = 0; y <= 1; y++) for (int z = 0; z <= 2; z++) b.SetBlock(x, y, z, "game:planks-oak-ud"); b.SetBlock(1, 2, 1, "game:chest-east"); foreach (int y in new[] { 2, 3 }) b.SetBlock(2, y, 1, "game:planks-oak-ud");
+                b.GetType().GetProperty("Position").SetValue(b, b.Position + (At(.5, .52, .5) - b.LocalToWorld(new Vec3d(.5, .5, .5)))); Give("ropewerks:coil-flax 14");
             })) yield return w; yield return 1.5;
-            foreach (var w in Take(5)) yield return w; Key("sneak", true); yield return .3; ISubGridBody sled = null; foreach (var w in Use(() => At(.5, 2.5, 1.5), () => (sled = Known.GetAllBodies().FirstOrDefault()) != null, "to make it a sled")) yield return w; Key("sneak", false); yield return 1.5;
-            Check("the sled is one piece, cargo and all", sled?.BlockCount == 19, $"{sled?.BlockCount} blocks, {sled?.Mass:0} kg"); if (sled == null) yield break;
+            yield return 2; ISubGridBody raft = Known.GetAllBodies().FirstOrDefault(); Check("the raft lies on the grass, cargo and all", raft?.BlockCount == 21 && Math.Abs(raft.LocalToWorld(new Vec3d(.5, .5, .5)).Y - At(0, .5, 0).Y) < .1, $"{raft?.BlockCount} blocks, {raft?.Mass:0} kg"); if (raft == null) yield break;
             // One knot at the deck on this side, round the back, one on the other side.
-            IRope rope = null; var stood = sled.LocalToWorld(new Vec3d()); foreach (var spot in new[] { At(-1.8, 0, -1.8), At(2.5, 0, -1.8) }) foreach (var w in Walk(spot)) yield return w; foreach (var w in Take(0)) yield return w;
+            IRope rope = null; var stood = raft.LocalToWorld(new Vec3d()); foreach (var spot in new[] { At(-1.8, 0, -1.8), At(2.5, 0, -1.8) }) foreach (var w in Walk(spot)) yield return w; foreach (var w in Take(0)) yield return w;
             foreach (var w in Use(() => At(2.5, 1.2, 0), () => RopeInHand, "the first knot")) yield return w; Check("one click ties the first knot", RopeInHand, $"holds {Holds?.Collectible.Code}"); foreach (var w in Shot("c1-first-knot")) yield return w;
             foreach (var spot in new[] { At(-2, 0, -1.8), At(-2, 0, 4.8), At(2.5, 0, 4.8) }) foreach (var w in Walk(spot)) yield return w;
-            foreach (var w in Use(() => At(2.5, 1.2, 3), () => !RopeInHand, "the second knot")) yield return w; yield return 2; rope = Known.Ropes.FirstOrDefault(); double top = rope == null ? 0 : Enumerable.Range(0, 60).Max(i => sled.WorldToLocal(rope.PointAt(rope.Length * i / 59)).Y);
-            Check("the second click takes the rope over the timber, and the sled does not move", rope is { Guides.Count: >= 2 } && top > sled.WorldToLocal(At(2.5, 3.95, 1.5)).Y && rope.B.Tie == RopeTie.Body && rope.Tension < 400 && sled.LocalToWorld(new Vec3d()).DistanceTo(stood) < .1, $"{rope?.Guides.Count} bends, {top - sled.WorldToLocal(At(2.5, 0, 1.5)).Y:0.00} above the grass at the top, {rope?.Length:0.0} blocks long, pulls {rope?.Tension:0} N, the sled moved {sled.LocalToWorld(new Vec3d()).DistanceTo(stood):0.00}");
+            foreach (var w in Use(() => At(2.5, 1.2, 3), () => !RopeInHand, "the second knot")) yield return w; yield return 2; rope = Known.Ropes.FirstOrDefault(); double top = rope == null ? 0 : Enumerable.Range(0, 60).Max(i => raft.WorldToLocal(rope.PointAt(rope.Length * i / 59)).Y);
+            Check("the second click takes the rope over the timber, and the raft does not move", rope is { Guides.Count: >= 2 } && top > raft.WorldToLocal(At(2.5, 3.95, 1.5)).Y && rope.B.Tie == RopeTie.Body && rope.Tension < 400 && raft.LocalToWorld(new Vec3d()).DistanceTo(stood) < .1, $"{rope?.Guides.Count} bends, {top - raft.WorldToLocal(At(2.5, 0, 1.5)).Y:0.00} above the grass at the top, {rope?.Length:0.0} blocks long, pulls {rope?.Tension:0} N, the raft moved {raft.LocalToWorld(new Vec3d()).DistanceTo(stood):0.00}");
             foreach (var w in Walk(At(5.4, 0, 5))) yield return w; Look(At(1.6, 2.2, 1.5)); foreach (var w in Shot("c2-over-the-timber")) yield return w; foreach (var w in Walk(At(5.6, 0, 1.5))) yield return w; Look(At(1.6, 2.4, 1.5)); foreach (var w in Shot("c3-from-the-front")) yield return w;
             // And off again, by hand.
             foreach (var w in Walk(At(5.2, 0, 4.6))) yield return w; foreach (var w in Walk(At(2.5, 0, 4.6))) yield return w; foreach (var w in Take(5)) yield return w; Key("sprint", true); yield return .3; foreach (var w in Use(() => rope.PointAt(rope.Length - .05), () => Known.Ropes.Count == 0, "to untie it")) yield return w; Key("sprint", false); yield return .5;
-            double back = Yard.Player.InventoryManager.GetHotbarInventory().Where(s => s.Itemstack?.Collectible is ItemCoil).Sum(s => ItemCoil.LengthOf(s.Itemstack)); Check("untied by hand, the whole coil is back in the bag", Known.Ropes.Count == 0 && Math.Abs(back - 14) < .01, $"{Known.Ropes.Count} ropes, {back:0.0} blocks in the bag"); foreach (var w in Server(() => Known.RemoveBody(sled.Id))) yield return w;
+            double back = Yard.Player.InventoryManager.GetHotbarInventory().Where(s => s.Itemstack?.Collectible is ItemCoil).Sum(s => ItemCoil.LengthOf(s.Itemstack)); Check("untied by hand, the whole coil is back in the bag", Known.Ropes.Count == 0 && Math.Abs(back - 14) < .01, $"{Known.Ropes.Count} ropes, {back:0.0} blocks in the bag"); foreach (var w in Server(() => Known.RemoveBody(raft.Id))) yield return w;
         }
 
         // ------------------------------------------------------------ an animal in harness behind a rope
