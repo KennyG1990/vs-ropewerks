@@ -113,6 +113,7 @@ Atlas Core is always required. The other two are your choice: one of them, or bo
 | **Tie cargo down** | Both knots on the same ship or sled: the rope goes up over what stands between them |
 | **Take hold, climb** | Right-click a rope or its knot. `W` up, `S` down, `Shift` slides, `A` and `D` swing, `Space` lets go. At the top keep `W` pressed to step off |
 | **Haul in** | Hold right-click on a knot. With `Shift` it lets rope out. By hand you pull about 70 kg |
+| **Open one knot** | `Shift` and a short right-click on it, with an empty hand. That end is in your hand, the other knot holds |
 | **Throw** | Tie one end, aim into the air, hold right-click, let go |
 | **Grapnel** | A coil in one hand, a **grapnel** in the other: hold right-click, let go, and it flies over the wall with 24 blocks of rope behind it. Hold again to haul it back until it bites behind an edge, a rail or a branch. It bears a ton on stone. `Ctrl` and right-click shakes it loose |
 | **Pick up an end** | Right-click it with an empty hand |

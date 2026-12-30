@@ -11,7 +11,7 @@ using Vintagestory.API.Server;
 
 namespace RopeWerks
 {
-    public enum RopeAct { TakeEnd, HaulIn, LetOut, CoilUp, Cut, TieCloth, FitHook, ClipToHook, UnclipHook, WrapTurn, UnwrapTurn, WrapPost }
+    public enum RopeAct { TakeEnd, HaulIn, LetOut, CoilUp, Cut, TieCloth, FitHook, ClipToHook, UnclipHook, WrapTurn, UnwrapTurn, WrapPost, OpenKnot }
 
     [ProtoContract]
     public sealed class RopeDeed
@@ -756,11 +756,9 @@ namespace RopeWerks
                     if (OnWinch(r) && !Lets(r) && reach > r.Length + .02) { Tell(by, "winch-slipped"); return; } if (reach > r.Full + .3) { Tell(by, "slipped"); return; }
                     // As much comes off the drum as it takes to reach the hand, and some slack. Too short by a hand's breadth it would be tons, and an iron chain snaps.
                     if (OnWinch(r) && Lets(r) && reach > r.Length - .3) Atlas.SetRopeLength(id, Math.Min(reach * 1.04 + .35, r.Full), r.Full);
-                    bool splicedPicked = HookOps.HasSplice(r, m.EndB);
-                    if (!m.EndB && !OnWinch(r)) Turn(id);
-                    slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r), splicedPicked); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, id.ToString("N")); slot.MarkDirty();
-                    Atlas.TieRope(id, !OnWinch(r), RopeEnd.InHand(by.Entity.EntityId));
+                    IntoHand(by, slot, kind, r, m.EndB);
                     break;
+                case RopeAct.OpenKnot: OpenKnot(by, r, m.EndB); break;
                 case RopeAct.HaulIn or RopeAct.LetOut:
                     if (IsHarpoonRope(r) || end.Tie == RopeTie.Loose || r.Spec.Grip == RopeGrip.Ladder) return;
                     if (OnWinch(r)) { long told0 = sapi.World.ElapsedMilliseconds; if (told0 - (lastTold.TryGetValue(by.PlayerUID, out var t9) ? t9 : 0) > 900) { lastTold[by.PlayerUID] = told0; Tell(by, "winch-use"); } return; }
@@ -815,6 +813,39 @@ namespace RopeWerks
                     break;
                 case RopeAct.CoilUp: CoilUp(by, r, m.EndB); break;
             }
+        }
+
+        /// <summary>An end lies in the hand from now on, with all that is left of the coil. The coil is always at end B, except on a winch.</summary>
+        void IntoHand(IServerPlayer by, ItemSlot slot, ItemCoil kind, IRope r, bool endB)
+        {
+            bool spliced = HookOps.HasSplice(r, endB), winch = OnWinch(r);
+            if (!endB && !winch) Turn(r.Id);
+            slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r), spliced); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty();
+            Atlas.TieRope(r.Id, !winch, RopeEnd.InHand(by.Entity.EntityId));
+        }
+
+        /// <summary>
+        /// Opens one knot, and that end lies in the hand. The other knot stays, and nobody is asked about it. A grapnel at that end comes off, a fitted hook stays on.
+        /// It is refused where coiling up is refused, and when the rope is too short to reach the hand: it would slip away at once.
+        /// </summary>
+        void OpenKnot(IServerPlayer by, IRope r, bool endB)
+        {
+            if ((endB ? r.B : r.A).Tie is not (RopeTie.World or RopeTie.Body) || IsHarpoonRope(r) || OnWinch(r) || r.Spec.Straight || ItemOf(r) is not { Ladder: false } kind) return;
+            if (by.InventoryManager.ActiveHotbarSlot is not { Empty: true } slot) { Tell(by, "hand-full"); return; }
+            if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return; }
+            if (r.A.Tie == RopeTie.Hand || r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
+            if (InUse(r)) { Tell(by, "in-use"); return; }
+            if (r.Tension > Untie) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
+            // A lashing lies over the cargo only while both of its knots hold.
+            bool lashed = HookOps.HasToken(r.Note, Lashing.Token); var hand = HandOf(by.Entity);
+            double way = lashed && Where(endB ? r.A : r.B) is { } other ? other.DistanceTo(hand) : PathLength(r, hand, !endB);
+            if (way > r.Full) { Tell(by, "knot-short"); return; }
+            var at = r.PointAt(endB ? r.Length : 0); bool grapnel = Fluke.Has(r, endB); LetBe(r.Id);
+            if (lashed) { Atlas.ClearRopeGuides(r.Id); r.Note = HookOps.RemoveToken(r.Note, Lashing.Token); }
+            // Too short by a hand's breadth it would jerk.
+            if (way > r.Length - .3) Atlas.SetRopeLength(r.Id, Math.Min(way * 1.04 + .35, r.Full), r.Full);
+            IntoHand(by, slot, kind, r, endB); if (grapnel) GiveGrapnel(r, by, at);
+            Sound("effect/ropestretch", at);
         }
 
         // ------------------------------------------------------------ what other mods ask
