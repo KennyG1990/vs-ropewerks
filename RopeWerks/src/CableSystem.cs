@@ -57,6 +57,7 @@ namespace RopeWerks
         {
             sapi = api; if (RopeSystem.Rests(api)) return; net = api.Network.GetChannel("ropewerks").SetMessageHandler<CableDeed>(Do);
             api.Event.SaveGameLoaded += Load; api.Event.GameWorldSave += Save; api.Event.RegisterGameTickListener(Tick, Often);
+            api.Event.DidPlaceBlock += (_, _, sel, _) => Changed(sel?.Position); api.Event.DidBreakBlock += (_, _, sel) => Changed(sel?.Position);
             api.Event.PlayerNowPlaying += p => { foreach (var r in lines.Values) net.SendPacket(new CableNews { Id = r.Line.Id, Line = r.Line }, p); };
         }
 
@@ -103,7 +104,7 @@ namespace RopeWerks
         public void StandGone(BlockPos p)
         {
             if (LineAt(p) is not { } line) return; int at = Array.FindIndex(line.Stands, s => CellOf(s).Equals(p)); if (at <= 0 || at >= line.Stands.Length - 1) { TakeDown(line); return; }
-            var run = lines[line.Id]; double was = line.Loop; line.SetStands(line.Stands.Where((_, i) => i != at).ToList()); double share = line.Loop / was; line.Gone *= share; foreach (var b in line.Buckets) b.At *= share; FindPosts(run); Tell(run);
+            var run = lines[line.Id]; double was = line.Loop; line.SetStands(line.Stands.Where((_, i) => i != at).ToList()); double share = line.Loop / was; line.Gone *= share; foreach (var b in line.Buckets) b.At *= share; line.Weigh(); FindPosts(run); Tell(run);
         }
 
         /// <summary>A post was built or taken away: look again which lines go past it.</summary>
@@ -138,7 +139,7 @@ namespace RopeWerks
 
         void Step(Run r, double dt)
         {
-            var line = r.Line; double was = line.Speed; string stuck = ""; bool changed = false; long now = sapi.World.ElapsedMilliseconds;
+            var line = r.Line; if (line.Gear != 0) line.Weigh(); string stuck = ""; bool changed = false; long now = sapi.World.ElapsedMilliseconds;
             // What is in the boxes is looked at now and then, so that it is known when their chunks go.
             if (now >= r.Peek) { r.Peek = now + 2000; foreach (var p in r.Posts) CameBack(r, p); } if (line.Gear != 0) Look(r);
             var a = Shaft(line, 0); var b = Shaft(line, line.Stands.Length - 1); var shaft = a is { Joined: true } ? a : b is { Joined: true } ? b : null; bool near = a != null && b != null; if (shaft != null && line.DrivenAtScrew != (shaft == b)) { line.DrivenAtScrew = shaft == b; changed = true; }
@@ -172,20 +173,40 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ what a bucket would touch
 
-        /// <summary>Looks along the line where a bucket would not get through: all of it before it starts, then a little at a time. Land changes slowly.</summary>
+        const double Each = .5;
+
+        /// <summary>Looks along the line where a bucket would not get through: all of it before it starts, then a little at a time. What people build or break is looked at when they do it.</summary>
         void Look(Run r)
         {
-            const double each = .5; int atOnce = r.Whole ? 24 : int.MaxValue; var line = r.Line; if (line.Buckets.Count == 0) return; var ba = sapi.World.BlockAccessor; double loop = line.Loop, w1 = line.Weight(false), w2 = line.Weight(true);
-            for (int i = 0; i < atOnce; i++)
+            var line = r.Line; if (line.Buckets.Count == 0) return; double loop = line.Loop;
+            for (int i = r.Whole ? 5 : int.MaxValue; i > 0; i--)
             {
-                double u = r.Check++ * each; if (u >= loop) { (r.Blocked, r.Finding, r.Check, r.Whole) = (r.Finding, new(), 0, true); return; }
-                var p = line.On(u); var q = Cable.Place(p, u - p.Start, line.Sag(p, p.Back ? w2 : w1), out _); bool free = true; if (ba.GetChunkAtBlockPos(q.AsBlockPos) == null) free = !r.Blocked.Any(b => u >= b.From && u <= b.To);
-                for (double y = q.Y - Cable.Deep; free && y < q.Y - .15; y += .6)
-                {
-                    var c = new BlockPos((int)Math.Floor(q.X), (int)Math.Floor(y), (int)Math.Floor(q.Z), 0); var b = ba.GetBlock(c); if (b.Id == 0 || b is BlockCableWheel or BlockCableSaddle or BlockCablePost) continue;
-                    foreach (var box in b.GetCollisionBoxes(ba, c) ?? Array.Empty<Cuboidf>()) if (box != null && q.X > c.X + box.X1 && q.X < c.X + box.X2 && q.Z > c.Z + box.Z1 && q.Z < c.Z + box.Z2 && c.Y + box.Y2 > q.Y - Cable.Deep && c.Y + box.Y1 < q.Y) free = false;
-                }
-                if (free) continue; if (r.Finding.Count > 0 && r.Finding[^1].To >= u - each * 1.01) r.Finding[^1] = (r.Finding[^1].From, u); else r.Finding.Add((u, u));
+                double u = r.Check++ * Each; if (u >= loop) { (r.Blocked, r.Finding, r.Check, r.Whole) = (r.Finding, new(), 0, true); return; }
+                if (Free(r, u)) continue; if (r.Finding.Count > 0 && r.Finding[^1].To >= u - Each * 1.01) r.Finding[^1] = (r.Finding[^1].From, u); else r.Finding.Add((u, u));
+            }
+        }
+
+        /// <summary>Whether a bucket gets through here.</summary>
+        bool Free(Run r, double u)
+        {
+            var line = r.Line; var ba = sapi.World.BlockAccessor; var p = line.On(u); var q = Cable.Place(p, u - p.Start, line.Sag(p, line.Weight(p.Back)), out _); int x = (int)Math.Floor(q.X), z = (int)Math.Floor(q.Z); spot.Set(x, (int)Math.Floor(q.Y), z);
+            if (ba.GetChunkAtBlockPos(spot) == null) return !r.Blocked.Any(b => u >= b.From && u <= b.To);
+            for (int y = (int)Math.Floor(q.Y - Cable.Deep); y < q.Y - .15; y++)
+            {
+                spot.Set(x, y, z); var b = ba.GetBlock(spot); if (b.Id == 0 || b is BlockCableWheel or BlockCableSaddle or BlockCablePost) continue;
+                foreach (var box in b.GetCollisionBoxes(ba, spot) ?? Array.Empty<Cuboidf>()) if (box != null && q.X > x + box.X1 && q.X < x + box.X2 && q.Z > z + box.Z1 && q.Z < z + box.Z2 && y + box.Y2 > q.Y - Cable.Deep && y + box.Y1 < q.Y) return false;
+            }
+            return true;
+        }
+        readonly BlockPos spot = new(0);
+
+        /// <summary>Somebody has built or broken something. If it was in the way of a line, that place is looked at now.</summary>
+        void Changed(BlockPos at)
+        {
+            if (at == null) return; var mid = at.ToVec3d().Add(.5, .5, .5); foreach (var r in lines.Values)
+            {
+                var s = r.Line.Stands; if (r.Line.Gear == 0 || mid.X < s.Min(p => p.X) - 3 || mid.X > s.Max(p => p.X) + 3 || mid.Z < s.Min(p => p.Z) - 3 || mid.Z > s.Max(p => p.Z) + 3) continue; double u = r.Line.Nearest(mid.AddCopy(0, .7, 0), out double away); if (away > 3) continue;
+                r.Blocked.RemoveAll(b => b.To > u - 2.5 && b.From < u + 2.5); for (double v = Math.Max(0, u - 2.5); v < Math.Min(r.Line.Loop, u + 2.5); v += Each) if (!Free(r, v)) r.Blocked.Add((v, v));
             }
         }
 
@@ -199,8 +220,8 @@ namespace RopeWerks
         public static List<ItemStack> Read(byte[] from, IWorldAccessor world) { var all = new List<ItemStack>(); if (from == null || from.Length == 0) return all; using var r = new BinaryReader(new MemoryStream(from)); int n = r.ReadInt32(); for (int i = 0; i < n; i++) { var s = new ItemStack(r); if (s.ResolveBlockOrItem(world)) all.Add(s); } return all; }
         List<ItemStack> Read(byte[] from) => Read(from, sapi.World);
         public static byte[] Write(List<ItemStack> all) { if (all == null || all.Count == 0) return null; using var m = new MemoryStream(); using var w = new BinaryWriter(m); w.Write(all.Count); foreach (var s in all) s.ToBytes(w); return m.ToArray(); }
-        /// <summary>What goods weigh. A full stack of ore is about a hundredweight, whatever the game stacks it to.</summary>
-        static double KgOf(IEnumerable<ItemStack> all) => all.Sum(s => s.Collectible.Attributes?["atlasMass"].AsDouble(0) is > 0 and var kg ? kg * s.StackSize : 50.0 * s.StackSize / Math.Max(1, s.Collectible.MaxStackSize));
+        /// <summary>What goods weigh, by the same rule as in a box aboard a ship.</summary>
+        static double KgOf(IEnumerable<ItemStack> all) => all.Sum(AtlasCore.Physics.Weights.StackCargoKg);
 
         /// <summary>Puts a stack to the others, as much of it as goes in. What does not stays in the stack.</summary>
         bool Into(List<ItemStack> all, ItemStack s, int slots)
@@ -209,7 +230,7 @@ namespace RopeWerks
             while (s.StackSize > 0 && all.Count < slots) { var part = s.Clone(); part.StackSize = Math.Min(s.StackSize, s.Collectible.MaxStackSize); s.StackSize -= part.StackSize; all.Add(part); some = true; } return some;
         }
 
-        void Fill(CableBucket b, List<ItemStack> goods) { goods.RemoveAll(s => s.StackSize <= 0); b.Goods = Write(goods); b.Kg = KgOf(goods); }
+        void Fill(Cable line, CableBucket b, List<ItemStack> goods) { line.Weigh(); goods.RemoveAll(s => s.StackSize <= 0); b.Goods = Write(goods); b.Kg = KgOf(goods); }
 
         /// <summary>The box that a post works with: behind a chute, below a tipping post.</summary>
         IInventory BoxOf(Post p)
@@ -230,16 +251,16 @@ namespace RopeWerks
                 foreach (var b in line.Buckets)
                 {
                     double from = p.At - line.Around(b.At + before); from = moved >= 0 ? (from % loop + loop) % loop : -((-from % loop + loop) % loop); if (moved >= 0 ? from <= 0 || from > moved : from >= 0 || from < moved) continue;
-                    if (p.Tips ? Tip(p, b) : Load(p, b)) some = true;
+                    if (p.Tips ? Tip(line, p, b) : Load(line, p, b)) some = true;
                 }
             }
             return some;
         }
 
-        bool Tip(Post p, CableBucket b)
+        bool Tip(Cable line, Post p, CableBucket b)
         {
-            var goods = Read(b.Goods); if (goods.Count == 0) return false; if (p.Away) { p.Arrived.AddRange(goods); Fill(b, new()); return true; }
-            var box = BoxOf(p); if (box == null) return false; bool some = false; foreach (var s in goods) some |= Drop(box, s); if (some) Fill(b, goods); return some;
+            var goods = Read(b.Goods); if (goods.Count == 0) return false; if (p.Away) { p.Arrived.AddRange(goods); Fill(line, b, new()); return true; }
+            var box = BoxOf(p); if (box == null) return false; bool some = false; foreach (var s in goods) some |= Drop(box, s); if (some) Fill(line, b, goods); return some;
         }
 
         bool Drop(IInventory box, ItemStack s)
@@ -247,12 +268,12 @@ namespace RopeWerks
             bool some = false; var from = new DummySlot(s); for (int k = 0; k < box.Count && from.StackSize > 0; k++) { var best = box.GetBestSuitedSlot(from, null, new List<ItemSlot>()); if (best?.slot == null) break; int n = from.TryPutInto(sapi.World, best.slot, from.StackSize); if (n <= 0) break; best.slot.MarkDirty(); some = true; } if (from.Empty) s.StackSize = 0; return some;
         }
 
-        bool Load(Post p, CableBucket b)
+        bool Load(Cable line, Post p, CableBucket b)
         {
             var goods = Read(b.Goods); bool some = false;
             if (p.Away) { foreach (var s in p.Box) { int n = s.StackSize; var one = s.Clone(); if (!Into(goods, one, Slots)) continue; int took = n - one.StackSize; s.StackSize -= took; var note = s.Clone(); note.StackSize = took; Into(p.Taken, note, 999); some = true; } p.Box.RemoveAll(s => s.StackSize <= 0); }
             else if (BoxOf(p) is { } box) foreach (var slot in box) { if (slot.Empty) continue; int n = slot.StackSize; var one = slot.Itemstack.Clone(); if (!Into(goods, one, Slots)) continue; slot.TakeOut(n - one.StackSize); slot.MarkDirty(); some = true; }
-            if (some) Fill(b, goods); return some;
+            if (some) Fill(line, b, goods); return some;
         }
 
         /// <summary>Its chunk has gone, or is there again. Then what happened meanwhile happens to the real box.</summary>
@@ -278,17 +299,17 @@ namespace RopeWerks
             if (m.What == CableAct.Clamp)
             {
                 if (slot?.Itemstack?.Collectible.Code.Path != "cablebucket") return; if (line.Buckets.Any(b => Far(b) < Cable.Closest)) { Tell("cable-too-close"); return; }
-                line.Buckets.Add(new CableBucket { At = line.Around(m.At - line.Gone) }); if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { slot.TakeOut(1); slot.MarkDirty(); } r.Dirty = true; return;
+                line.Buckets.Add(new CableBucket { At = line.Around(m.At - line.Gone) }); line.Weigh(); if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { slot.TakeOut(1); slot.MarkDirty(); } r.Dirty = true; return;
             }
             var near = line.Buckets.OrderBy(Far).FirstOrDefault(); if (near == null || Far(near) > 1.5) return; var goods = Read(near.Goods);
             switch (m.What)
             {
                 case CableAct.Unclamp:
-                    line.Buckets.Remove(near); foreach (var s in goods.Append(BucketItem())) if (s != null && !by.InventoryManager.TryGiveItemstack(s, true)) sapi.World.SpawnItemEntity(s, by.Entity.Pos.XYZ); r.Dirty = true; break;
+                    line.Buckets.Remove(near); line.Weigh(); foreach (var s in goods.Append(BucketItem())) if (s != null && !by.InventoryManager.TryGiveItemstack(s, true)) sapi.World.SpawnItemEntity(s, by.Entity.Pos.XYZ); r.Dirty = true; break;
                 case CableAct.Put when slot is { Empty: false }:
-                    var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!Into(goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(near, goods); r.Dirty = true; break;
+                    var give = slot.Itemstack.Clone(); if (!m.All) give.StackSize = 1; int had = give.StackSize; if (!Into(goods, give, Slots)) { Tell("cable-bucket-full"); return; } slot.TakeOut(had - give.StackSize); slot.MarkDirty(); Fill(line, near, goods); r.Dirty = true; break;
                 case CableAct.Take when goods.Count > 0:
-                    var last = goods[^1]; goods.RemoveAt(goods.Count - 1); if (!by.InventoryManager.TryGiveItemstack(last, true)) sapi.World.SpawnItemEntity(last, by.Entity.Pos.XYZ); Fill(near, goods); r.Dirty = true; break;
+                    var last = goods[^1]; goods.RemoveAt(goods.Count - 1); if (!by.InventoryManager.TryGiveItemstack(last, true)) sapi.World.SpawnItemEntity(last, by.Entity.Pos.XYZ); Fill(line, near, goods); r.Dirty = true; break;
             }
         }
 
