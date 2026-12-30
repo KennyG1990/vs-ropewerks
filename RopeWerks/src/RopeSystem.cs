@@ -86,7 +86,7 @@ namespace RopeWerks
                 if (HookOps.HasToken(a.Note, WinchEntity.Mark)) { a.Note = HookOps.RemoveToken(a.Note, WinchEntity.Mark); b.Note = HookOps.AddToken(b.Note, WinchEntity.Mark); Falls(a); }
                 if (HookOps.HasToken(a.Note, HookOps.HookBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.HookBToken); b.Note = HookOps.AddToken(b.Note, HookOps.HookBToken); }
                 if (HookOps.HasToken(a.Note, HookOps.SpliceBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.SpliceBToken); b.Note = HookOps.AddToken(b.Note, HookOps.SpliceBToken); }
-                if (HookOps.HasToken(a.Note, Fluke.B)) { a.Note = HookOps.RemoveToken(a.Note, Fluke.B); b.Note = HookOps.AddToken(b.Note, Fluke.B); if (thrown.Remove(a.Id, out var threw)) thrown[b.Id] = threw; }
+                if (HookOps.HasToken(a.Note, Fluke.B)) { a.Note = HookOps.RemoveToken(a.Note, Fluke.B); b.Note = HookOps.AddToken(b.Note, Fluke.B); if (HookOps.HasToken(a.Note, Fluke.Free)) { a.Note = HookOps.RemoveToken(a.Note, Fluke.Free); b.Note = HookOps.AddToken(b.Note, Fluke.Free); } if (thrown.Remove(a.Id, out var threw)) thrown[b.Id] = threw; }
                 // Severed rope halves with a freshly cut/snapped loose end slip off sheaves/posts: clear orphaned guides cleanly.
                 foreach (var half in new[] { a, b })
                 {
@@ -268,7 +268,7 @@ namespace RopeWerks
                 // Led round a corner or under a hull the way is longer than it looks. Then it stays as long as it was pulled out.
                 if (rope.Tension > 60 && !lashed) length = Math.Max(length, rope.Length);
                 end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, true) ? SplicedEfficiency : KnottedEfficiency;
-                if (rope.Guides.Count == 0 && Cloth(rope.A) != Cloth(end) && rope.A.Tie is RopeTie.World or RopeTie.Body && length < 24 && Where(rope.A) is { } low)
+                if (rope.Guides.Count == 0 && !Fluke.Has(rope, false) && Cloth(rope.A) != Cloth(end) && rope.A.Tie is RopeTie.World or RopeTie.Body && length < 24 && Where(rope.A) is { } low)
                 {
                     // A stay between a balloon and what hangs from it. It is always tight, so it needs no bends.
                     var s = rope.Spec;
@@ -407,12 +407,23 @@ namespace RopeWerks
         /// <summary>Tied at both ends to places that do not come nearer, however hard somebody pulls. The cables of a rope bridge are its own affair: how long they are, the whole bridge decides.</summary>
         bool Fixed(IRope r) => r.A.Tie is RopeTie.World or RopeTie.Body && r.B.Tie is RopeTie.World or RopeTie.Body && !r.Spec.Straight && !OnWinch(r) && !HasMovableBody(r) && !Atlas.Spans.Any(s => s.LeftRopeId == r.Id || s.RightRopeId == r.Id);
 
+        /// <summary>
+        /// A harness belongs to whoever put it on, and to their group. The animal says so in its watched attributes, without a reference to the mod that harnesses it:
+        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. When there is no owner, everybody may.
+        /// </summary>
+        static bool MayHitch(IServerPlayer by, Entity animal)
+        {
+            string owner = animal.WatchedAttributes.GetString("atlasHarnessOwner"); if (string.IsNullOrEmpty(owner) || owner == by.PlayerUID || by.WorldData?.CurrentGameMode == EnumGameMode.Creative) return true;
+            var groups = (animal.WatchedAttributes.GetString("atlasHarnessGroups") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
+        }
+
         /// <summary>Ties a coil of rope or chain directly to a harnessed draft animal (zero-DLL via WatchedAttributes).</summary>
         public bool TieToEntity(IServerPlayer by, ItemSlot slot, Entity target)
         {
             if (by?.Entity == null || !by.Entity.Alive || Atlas == null || target == null || !target.Alive) return false;
             if (slot?.Itemstack?.Collectible is not ItemCoil coil || coil.Ladder) return false;
             if (!target.WatchedAttributes.GetBool("atlasHarnessed")) { Tell(by, "animal-not-harnessed"); return false; }
+            if (!MayHitch(by, target)) { Tell(by, "animal-not-yours"); return false; }
             if (!sapi.World.Claims.TryAccess(by, target.Pos.AsBlockPos, EnumBlockAccessFlags.Use)) return false;
             double hitchY = GameMath.Clamp(target.WatchedAttributes.GetDouble("atlasHitchY", 0.9), 0.2, 3.0);
             var end = RopeEnd.ToEntity(target.EntityId, new Vec3d(0, hitchY, 0), 0);
@@ -487,8 +498,9 @@ namespace RopeWerks
             // Everything that is left of the coil flies along.
             Atlas.SetRopeLength(id, rope.Full, rope.Full);
             Atlas.TieRope(id, true, RopeEnd.Loose());
-            if (!Fluke.On(rope) && ItemGrapnel.In(by)) { rope.Note = HookOps.AddToken(rope.Note, Fluke.B); if (by.WorldData.CurrentGameMode != EnumGameMode.Creative) { by.InventoryManager.OffhandHotbarSlot.TakeOut(1); by.InventoryManager.OffhandHotbarSlot.MarkDirty(); } } if (Fluke.On(rope)) { Of(id).By = by.PlayerUID; Of(id).Deaf = .3; }
-            var with = rope.A.Tie == RopeTie.Body && Atlas.GetBody(rope.A.BodyId) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d();
+            if (!Fluke.On(rope) && ItemGrapnel.In(by)) { rope.Note = HookOps.AddToken(rope.Note, Fluke.B); UseUp(rope, by); } if (Fluke.On(rope)) { Of(id).By = by.PlayerUID; Of(id).Deaf = .3; }
+            // It flies as fast as whoever throws it moves along, wherever the other end is tied.
+            var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d();
             Atlas.ThrowRope(id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z));
             slot.Itemstack = null; slot.MarkDirty();
             Sound("effect/swoosh", stand.XYZ);
