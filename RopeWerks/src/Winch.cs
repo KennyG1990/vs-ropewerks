@@ -98,7 +98,7 @@ namespace RopeWerks
         public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
         /// <summary>This press has done its work already: a coil went on or came off.</summary>
         public bool Done;
-        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil; bool paying; WinchView view; double lastOut = -1; long creaked;
+        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil, heavySince; double heavyAt; bool paying; WinchView view; double lastOut = -1; long creaked;
 
         /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
         public IRope Rope
@@ -215,8 +215,10 @@ namespace RopeWerks
             if (Rope is not { } r || Winding) return;
             if (Power is { Through: true }) { if (Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-no-crank"); } return; }
             AutoOrder = 0; AutoStuck = "";
-            if (!payOut && r.Tension > Crank && Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
-            (heldUntil, paying) = (Api.World.ElapsedMilliseconds + 250, payOut); Turn(0);
+            // Tons that begin to move pull hard for a moment. Too heavy is what does not come in at all.
+            long now = Api.World.ElapsedMilliseconds; if (payOut || r.Tension <= Crank || now > heldUntil || r.Length < heavyAt - .02) (heavySince, heavyAt) = (now, r.Length);
+            else if (now > heavySince + 1200 && now > creaked + 1500) { creaked = now; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
+            (heldUntil, paying) = (now + 250, payOut); Turn(0);
         }
         public void LetGo() { if (heldUntil == 0) return; heldUntil = 0; Braked = true; MarkDirty(); Turn(0); }
 
