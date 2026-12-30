@@ -166,7 +166,7 @@ namespace RopeWerks
             int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
             var stack = coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)); atlas.RemoveRope(r.Id); id = default;
             if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
-            HookOps.GiveHooks(Api.World, atlas, by, hooks);
+            HookOps.GiveHooks(Api.World, atlas, by, hooks); Api.ModLoader.GetModSystem<RopeSystem>().GiveGrapnel(r, by, atlas.PosInWorld(by.Entity).XYZ);
             AutoOrder = 0; AutoStuck = ""; Braked = true; MarkDirty();
         }
 
@@ -375,7 +375,7 @@ namespace RopeWerks
                     var at = r.PointAt(r.Length);
                     int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0);
                     Api.World.SpawnItemEntity(coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)), at.AddCopy(0, .3, 0));
-                    HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0));
+                    HookOps.GiveHooks(Api.World, atlas, null, hooks, at.AddCopy(0, .3, 0)); Api.ModLoader.GetModSystem<RopeSystem>().GiveGrapnel(r, null, at.AddCopy(0, .3, 0));
                     atlas.RemoveRope(r.Id);
                 }
                 else { r.Note = HookOps.RemoveToken(r.Note, Mark); atlas.DriveRope(r.Id, null); atlas.ClearRopeGuides(r.Id); atlas.SetRopeLength(r.Id, r.Full, r.Full); atlas.TieRope(r.Id, true, RopeEnd.Loose()); Api.ModLoader.GetModSystem<RopeSystem>().Falls(r); }

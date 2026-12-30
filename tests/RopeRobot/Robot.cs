@@ -56,7 +56,7 @@ namespace RopeRobot
             foreach (var name in parts)
             {
                 int x = spawn - 80 + 40 * (at % 5), z = spawn - 40 + 40 * (at / 5); at++; o = new BlockPos(x, ba.GetTerrainMapheightAt(new BlockPos(x, 1, z, 0)) + 1, z, 0); clock = 0; var began = System.Diagnostics.Stopwatch.StartNew();
-                var part = name switch { "tie" => Tying(), "cut" => Cutting(), "haul" => Hauling(), "lash" => Lashings(), "snug" => Snugs(), "winch" => Winching(), "shaft" => Shafts(), "ring" => Rings(), "hook" => Hooks(), "bridge" => Bridges(), "cost" => Costs(), "cable" => Cables(), "ropeway" => Ropeways(), "boxes" => Boxes(), "before" => Before(), "after" => After(), _ => throw new Exception("no part " + name) };
+                var part = name switch { "tie" => Tying(), "cut" => Cutting(), "haul" => Hauling(), "lash" => Lashings(), "snug" => Snugs(), "winch" => Winching(), "shaft" => Shafts(), "ring" => Rings(), "hook" => Hooks(), "bridge" => Bridges(), "cost" => Costs(), "cable" => Cables(), "ropeway" => Ropeways(), "boxes" => Boxes(), "grapnel" => Grapnel(), "before" => Before(), "after" => After(), _ => throw new Exception("no part " + name) };
                 Log($"--- {name}"); foreach (var w in Safe(part, name)) yield return w;
                 if (name != "before") { Clear(); Tidy(); }
                 Log($"    {clock:0} s of physics in {began.Elapsed.TotalSeconds:0.0} s");

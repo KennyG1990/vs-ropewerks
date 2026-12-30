@@ -628,5 +628,15 @@
    "when": "villagersOff-ropewerks",
    "isValue": "true"
   }
+ },
+ {
+  "op": "add",
+  "path": "/0/enabled",
+  "value": false,
+  "file": "ropewerks:recipes/grid/grapnel.json",
+  "condition": {
+   "when": "villagersOff-ropewerks",
+   "isValue": "true"
+  }
  }
 ]
