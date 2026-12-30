@@ -365,10 +365,10 @@ namespace RopeWerks
     public sealed class RopeHint : HudElement
     {
         public string Shown { get; private set; } = "";
-        public RopeHint(ICoreClientAPI capi) : base(capi)
+        public RopeHint(ICoreClientAPI capi, string name = "ropewerks-hint") : base(capi)
         {
             var text = ElementBounds.Fixed(0, 0, 800, 60);
-            SingleComposer = capi.Gui.CreateCompo("ropewerks-hint", ElementBounds.Fixed(EnumDialogArea.CenterBottom, 0, -190, 800, 60))
+            SingleComposer = capi.Gui.CreateCompo(name, ElementBounds.Fixed(EnumDialogArea.CenterBottom, 0, -190, 800, 60))
                 .AddDynamicText("", CairoFont.WhiteSmallText().WithOrientation(EnumTextOrientation.Center).WithStroke(new double[] { 0, 0, 0, .8 }, 2), text, "line").Compose();
         }
         public override bool Focusable => false;

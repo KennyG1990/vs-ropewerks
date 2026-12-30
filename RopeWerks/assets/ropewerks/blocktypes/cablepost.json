@@ -1,0 +1,23 @@
+{
+	code: "cablepost",
+	class: "RopeWerks.CablePost",
+	variantgroups: [ { code: "kind", states: ["fill", "tip"] }, { code: "side", loadFromProperties: "abstract/horizontalorientation" } ],
+	behaviors: [ { name: "HorizontalOrientable" } ],
+	creativeinventory: { "general": ["*-north"], "mechanics": ["*-north"], "ropewerks": ["*-north"] },
+	blockmaterial: "Wood",
+	resistance: 3,
+	replaceable: 160,
+	maxstacksize: 8,
+	lightAbsorption: 0,
+	sidesolid: { all: false }, sideopaque: { all: false }, sideao: { all: false },
+	shapeByType: {
+		"*-fill-north": { base: "ropewerks:block/cablepost-fill", rotateY: 0 }, "*-fill-east": { base: "ropewerks:block/cablepost-fill", rotateY: 270 }, "*-fill-south": { base: "ropewerks:block/cablepost-fill", rotateY: 180 }, "*-fill-west": { base: "ropewerks:block/cablepost-fill", rotateY: 90 },
+		"*-tip-north": { base: "ropewerks:block/cablepost-tip", rotateY: 0 }, "*-tip-east": { base: "ropewerks:block/cablepost-tip", rotateY: 270 }, "*-tip-south": { base: "ropewerks:block/cablepost-tip", rotateY: 180 }, "*-tip-west": { base: "ropewerks:block/cablepost-tip", rotateY: 90 }
+	},
+	textures: { "wood": { base: "game:block/wood/debarked/oak" }, "plank": { base: "game:block/wood/planks/oak1" }, "iron": { base: "game:block/metal/sheet/iron1" } },
+	collisionSelectionBoxesByType: { "*-fill-*": [ { x1: 0.2, y1: 0.2, z1: 0.2, x2: 0.8, y2: 0.8, z2: 0.8 } ], "*": [ { x1: 0.35, y1: 0, z1: 0.35, x2: 0.65, y2: 1, z2: 0.65 } ] },
+	attributes: { atlasMass: 25, atlasLeaky: true, atlasHook: false, handbook: { groupBy: ["cablepost-{kind}-*"] } },
+	guiTransform: { rotation: { x: -22.6, y: 225, z: 0 }, scale: 1.4 },
+	sounds: { place: "game:block/planks", walk: "game:walk/wood", break: "game:block/planks", hit: "game:block/planks" },
+	heldTpIdleAnimation: "holdbothhandslarge", heldTpUseAnimation: "twohandplaceblock"
+}
