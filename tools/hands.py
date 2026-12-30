@@ -1,7 +1,7 @@
 """Play with ropes in the real game window (the dev editor without a screen), with keys and mouse. Needs the vs-live repository beside this one, and the game lock.
 Usage: hands.py cargo,winch,bridge,animal,cable,grapnel,lift,knife,zip,watch,busy ZIP... one after the other in the same world. The ZIPs are the mods to play with: Atlas Core, RopeWerks, and SledWerks for cargo. Rope Hands is built and added here. SIZE=1280x720 is optional.
 Pictures and logs stay in run/hands."""
-import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid, zipfile
+import importlib.util, json, os, re, shutil, subprocess, sys, threading, time, uuid, zipfile
 from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]; ROOT = REPO.parent / "vs-live"; T = REPO / "run/hands"; T.mkdir(parents=True, exist_ok=True); GAME = Path(os.environ["APPDATA"]) / "Vintagestory"
 part, zips = sys.argv[1], [Path(z) for z in sys.argv[2:]]; tag = uuid.uuid4().hex[:6]; run = T / f"{part.replace(',', '-')}-{tag}"; mods = run / "data/Mods"; shots = run / "shots"; mods.mkdir(parents=True); shots.mkdir()
@@ -16,7 +16,11 @@ b = subprocess.run(["dotnet", "build", str(obj), "-c", "Release", "-o", str(obj 
 if b.returncode: sys.exit("\n".join(sorted({l for l in b.stdout.splitlines() if "error" in l})[:20]))
 if part == "build": print("BUILT"); shutil.rmtree(run); sys.exit()
 with zipfile.ZipFile(mods / "ropehands.zip", "w") as f: f.write(obj / "out/RopeHands.dll", "RopeHands.dll"); f.write(REPO / "tests/RopeHands/modinfo.json", "modinfo.json")
-for z in zips: shutil.copyfile(z, mods / z.name)
+for z in zips:
+    shutil.copyfile(z, mods / z.name)
+    try: bad = zipfile.ZipFile(mods / z.name).testzip()
+    except zipfile.BadZipFile as e: bad = e
+    if bad: sys.exit(f"FAIL {z.name} is damaged ({bad}). Was it being built just now?")
 
 os.environ["VSLIVE_API_PORT"] = os.environ.get("CLIENT_PORT", "47830"); sys.dont_write_bytecode = True; sys.path.insert(0, str(ROOT / "scripts/harness/hotload8"))
 import test as h
@@ -38,12 +42,30 @@ def say(*a):
     global failed; failed += str(a[0]).startswith("FAIL"); print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
 wide, high = os.environ.get("SIZE", "1280x720").split("x"); start = subprocess.STARTUPINFO(); start.dwFlags |= subprocess.STARTF_USESHOWWINDOW; start.wShowWindow = 4
 ed = subprocess.Popen([str(ROOT / "bin/VsLive.Editor.exe"), "--headless", "--play", "--width", wide, "--height", high, "--api-port", str(h.G), "--world", world, "--mod", str(blank)], cwd=ROOT, env=env, startupinfo=start)
+class Lost(Exception): pass
+def lost():
+    """Why this game cannot come to anything any more. None as long as it still can."""
+    if ed.poll() is not None: return "the game has ended by itself"
+    for f in ("client-main.log", "server-main.log"):
+        text = (run / "data/Logs" / f).read_text("utf-8", "replace") if (run / "data/Logs" / f).exists() else ""
+        if m := re.search(r"\[([\w.-]+)\] Could not resolve some dependencies", text): return f"the mod {m.group(1)} does not load, because something it needs is missing or damaged"
+def meanwhile(work):
+    """Does something that takes long, and gives up as soon as the game is lost."""
+    got = []
+    def go():
+        try: work()
+        except BaseException as e: got.append(e)
+    t = threading.Thread(target=go, daemon=True); t.start()
+    while t.is_alive():
+        if why := lost(): raise Lost(why)
+        t.join(.5)
+    if got: raise got[0]
 try:
-    h.wait(lambda: h.editor("state").get("pid") == ed.pid, 90)
+    meanwhile(lambda: h.wait(lambda: h.editor("state").get("pid") == ed.pid, 90))
     # On a busy computer the game may need longer than one request waits for. Ask again, for as long as it is alive.
     def ask(path, body, seconds=180): h.wait(lambda: (h.api(path, body), True)[1], seconds)
-    try: h.ready(world)
-    except OSError as e: say("slow:", str(e)[:120]); ask("dialogs/close", {}); h.wait(lambda: h.api("status")["paused"] is False, 180)
+    try: meanwhile(lambda: h.ready(world))
+    except OSError as e: say("slow:", str(e)[:120]); meanwhile(lambda: (ask("dialogs/close", {}), h.wait(lambda: h.api("status")["paused"] is False, 180)))
     say("in world")
     for c in ("/time set 11:00", "/time speed 0", "/weather setprecip -1", "/weather acp 0", "/weather setw lightbreeze", "/gamemode survival"): ask("command", {"text": c})
     ask("viewport", {"mode": "free", "cameraMode": "firstperson"}); time.sleep(4); seen = 0
@@ -58,8 +80,10 @@ try:
             done |= t.startswith("DONE")
         seen = len(lines); time.sleep(.1)
         if (run / "data/Logs/client-crash.log").exists(): say("FAIL the game crashed"); break
+        if why := lost(): say("FAIL", why); break
         if (run / "stop").exists(): say("FAIL stopped by hand"); break        # an empty file called stop ends the run in an orderly way
-      if not done: say("FAIL TIMEOUT"); break
+      if not done: say("FAIL TIMEOUT" if time.time() >= end else "FAIL not finished:", part); break
+except Lost as e: say("FAIL", e)
 finally:
     try: cb1.stop_and_close_editor(ed.pid); say("closed", h.repo_processes("VsLive.Editor", "VsLive.Engine"))
     except Exception as e:
