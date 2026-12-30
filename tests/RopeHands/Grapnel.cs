@@ -26,7 +26,7 @@ namespace RopeHands
             Check("one climbs up on it and stands on the wall", Me.Pos.Y - y0 > 5.8 && Hung().A.Tie == RopeTie.World, $"{Me.Pos.Y - y0:0.0} up at {Me.Pos.X - x0:0.0}, {Hung().A.Tie}"); foreach (var w in Shot("g5-up-there", true)) yield return w;
             // From up there it comes out with the usual click on its end.
             var foot = Hung().PointAt(0); foreach (var w in Walk(new Vec3d(foot.X + 1.4, Me.Pos.Y, foot.Z + .3))) yield return w; Key("sprint", true); yield return .3; foreach (var w in Use(() => Hung()?.PointAt(.05) ?? foot, () => Hung() == null, "to take it off")) yield return w; Key("sprint", false); yield return .6; var all = Yard.Player.InventoryManager.GetHotbarInventory().Append(Yard.Player.InventoryManager.OffhandHotbarSlot).ToList();
-            Check("rope and grapnel are in the bag again", Hung() == null && all.Any(q => q.Itemstack?.Collectible is ItemGrapnel) && all.Where(q => q.Itemstack?.Collectible is ItemCoil).Sum(q => ItemCoil.LengthOf(q.Itemstack)) > 29.9, string.Join(", ", all.Where(q => !q.Empty).Select(q => q.Itemstack.Collectible.Code.Path)));
+            Check("rope and grapnel are in the bag again", Hung() == null && all.Any(q => q.Itemstack?.Collectible is ItemGrapnel) && all.Where(q => q.Itemstack?.Collectible is ItemCoil).Sum(q => ItemCoil.LengthOf(q.Itemstack)) > 29.9, $"{string.Join(", ", all.Where(q => !q.Empty).Select(q => q.Itemstack.Collectible.Code.Path))}");
         }
     }
 }
