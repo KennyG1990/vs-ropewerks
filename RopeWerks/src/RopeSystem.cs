@@ -411,12 +411,14 @@ namespace RopeWerks
 
         /// <summary>
         /// A harness belongs to whoever put it on, and to their group, and the owner of the animal itself always may. The animal says so in its watched attributes, without a reference to the mod that harnesses it:
-        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. When nobody's name is on the harness, everybody may. The animal's own owner is what the game writes: ownedby, uid.
+        /// atlasHarnessOwner is a player id, atlasHarnessGroups the ids of groups with commas between. A harness from before the groups were written down goes by those that its owner is in now.
+        /// When nobody's name is on the harness, everybody may. The animal's own owner is what the game writes: ownedby, uid.
         /// </summary>
-        static bool MayHitch(IServerPlayer by, Entity animal)
+        bool MayHitch(IServerPlayer by, Entity animal)
         {
             string owner = animal.WatchedAttributes.GetString("atlasHarnessOwner"); if (string.IsNullOrEmpty(owner) || owner == by.PlayerUID || by.WorldData?.CurrentGameMode == EnumGameMode.Creative || animal.WatchedAttributes.GetTreeAttribute("ownedby")?.GetString("uid") == by.PlayerUID) return true;
-            var groups = (animal.WatchedAttributes.GetString("atlasHarnessGroups") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
+            if (animal.WatchedAttributes.GetString("atlasHarnessGroups") is not { } crew) return WeightOps.SameGroup(sapi, by, owner);
+            var groups = crew.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
         }
 
         /// <summary>Ties a coil of rope or chain directly to a harnessed draft animal (zero-DLL via WatchedAttributes).</summary>
