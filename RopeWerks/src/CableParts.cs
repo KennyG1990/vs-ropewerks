@@ -16,17 +16,20 @@ namespace RopeWerks
     public static class CableLaying
     {
         public const string Way = "cable"; public const int MostStands = 24;
-        public static List<BlockPos> Of(ItemStack s) { var all = new List<BlockPos>(); if ((s?.Attributes[Way] as IntArrayAttribute)?.value is { } v) for (int i = 0; i + 2 < v.Length; i += 3) all.Add(new BlockPos(v[i], v[i + 1], v[i + 2], 0)); return all; }
-        static void Keep(ItemSlot slot, List<BlockPos> all) { if (all.Count == 0) slot.Itemstack.Attributes.RemoveAttribute(Way); else slot.Itemstack.Attributes[Way] = new IntArrayAttribute(all.SelectMany(p => new[] { p.X, p.Y, p.Z }).ToArray()); slot.MarkDirty(); }
+        /// <summary>The stands so far, and which of them are wheels: the first ones may be out of sight long before the last.</summary>
+        public static List<(BlockPos At, bool Wheel)> Of(ItemStack s) { var all = new List<(BlockPos, bool)>(); if ((s?.Attributes[Way] as IntArrayAttribute)?.value is { } v) for (int i = 0; i + 3 < v.Length; i += 4) all.Add((new BlockPos(v[i], v[i + 1], v[i + 2], 0), v[i + 3] == 1)); return all; }
+        static void Keep(ItemSlot slot, List<(BlockPos At, bool Wheel)> all) { if (all.Count == 0) slot.Itemstack.Attributes.RemoveAttribute(Way); else slot.Itemstack.Attributes[Way] = new IntArrayAttribute(all.SelectMany(p => new[] { p.At.X, p.At.Y, p.At.Z, p.Wheel ? 1 : 0 }).ToArray()); slot.MarkDirty(); }
 
         /// <summary>A click with a coil on a wheel or a saddle. True when the coil was meant for the cableway.</summary>
         public static bool Click(IWorldAccessor world, IPlayer by, BlockPos at, bool wheel)
         {
             var slot = by.InventoryManager.ActiveHotbarSlot; if (slot?.Itemstack?.Collectible is not ItemCoil { Ladder: false } || ItemCoil.RopeOf(slot.Itemstack) != null) return false; if (by is not IServerPlayer who) return true;
             void Say(string key, params object[] a) => who.SendIngameError("ropewerks-" + key, Lang.GetL(who.LanguageCode, "ropewerks:" + key, a)); var all = Of(slot.Itemstack); var system = world.Api.ModLoader.GetModSystem<CableSystem>();
-            if (all.Count == 0) { if (!wheel) { Say("cable-first-wheel"); return true; } if (system.LineAt(at) != null) { Say("cable-taken"); return true; } Keep(slot, new List<BlockPos> { at.Copy() }); world.PlaySoundAt(new AssetLocation("game:sounds/effect/ropestretch"), at.X + .5, at.Y + .5, at.Z + .5); return true; }
-            if (all[0].Equals(at)) { Keep(slot, new List<BlockPos>()); Say("cable-again"); return true; }
-            if (all.Any(p => p.Equals(at)) || all.Count >= MostStands) { Say("cable-has-it"); return true; } all.Add(at.Copy()); if (!wheel) { Keep(slot, all); world.PlaySoundAt(new AssetLocation("game:sounds/effect/ropestretch"), at.X + .5, at.Y + .5, at.Z + .5); return true; }
+            // What was taken away meanwhile is not on the way any more. Without its first wheel one begins again.
+            if (all.Count > 0 && CableSystem.Stands(world.BlockAccessor, all[0].At) == false) all.Clear(); all.RemoveAll(p => CableSystem.Stands(world.BlockAccessor, p.At) == false);
+            if (all.Count == 0) { slot.Itemstack.Attributes.RemoveAttribute(Way); if (!wheel) { Say("cable-first-wheel"); return true; } if (system.LineAt(at) != null) { Say("cable-taken"); return true; } Keep(slot, new() { (at.Copy(), true) }); world.PlaySoundAt(new AssetLocation("game:sounds/effect/ropestretch"), at.X + .5, at.Y + .5, at.Z + .5); return true; }
+            if (all[0].At.Equals(at)) { Keep(slot, new()); Say("cable-again"); return true; }
+            if (all.Any(p => p.At.Equals(at))) { Say("cable-has-it"); return true; } if (CableSystem.TooSteep(all[^1].At, at)) { Say("cable-steep"); return true; } if (!wheel && all.Count >= MostStands - 1) { Say("cable-most", MostStands); return true; } all.Add((at.Copy(), wheel)); if (!wheel) { Keep(slot, all); world.PlaySoundAt(new AssetLocation("game:sounds/effect/ropestretch"), at.X + .5, at.Y + .5, at.Z + .5); return true; }
             slot.Itemstack.Attributes.RemoveAttribute(Way); string why = system.Lay(who, all, slot); if (why == null) return true; if (slot.Itemstack != null) { all.RemoveAt(all.Count - 1); Keep(slot, all); } if (why != "") Say(why); return true;
         }
     }
@@ -128,6 +131,13 @@ namespace RopeWerks
                 foreach (var l in all) { double u = l.Nearest(mid, out double away); if (away >= near) continue; near = away; var to = l.Place(u, out _) - mid; side = BlockFacing.FromVector(to.X, 0, to.Z); }
             }
             side ??= SuggestedHVOrientation(by, sel)[0]; return world.GetBlock(CodeWithVariant("side", side.Code)).DoPlaceBlock(world, by, sel, stack);
+        }
+
+        /// <summary>Which box it works with, and whether a line goes past it at all.</summary>
+        public override string GetPlacedBlockInfo(IWorldAccessor world, BlockPos pos, IPlayer forPlayer)
+        {
+            if (RopeSystem.Rests(world.Api) || world.Api.ModLoader.GetModSystem<CableView>() is not { } view) return ""; Cable line = null; double at = 0, near = 3; var mid = pos.ToVec3d().Add(.5, .5, .5); foreach (var l in view.Lines) { double u = l.Nearest(mid, out double away); if (away < near) (line, at, near) = (l, u, away); }
+            if (line == null) return Lang.Get("ropewerks:cable-post-no-line"); var box = CableBoxes.Find(world, pos, line, at, null, out bool foreign); if (foreign) return Lang.Get("ropewerks:cable-post-foreign"); if (box == null) return Lang.Get(Tips ? "ropewerks:cable-post-no-box-below" : "ropewerks:cable-post-no-box"); return Lang.Get(Tips ? "ropewerks:cable-post-into" : "ropewerks:cable-post-from", world.BlockAccessor.GetBlock(box).GetPlacedBlockName(world, box));
         }
 
         public override void OnBlockPlaced(IWorldAccessor world, BlockPos pos, ItemStack stack = null) { base.OnBlockPlaced(world, pos, stack); Told(world, pos); }

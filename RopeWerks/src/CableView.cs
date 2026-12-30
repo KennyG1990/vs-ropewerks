@@ -34,6 +34,7 @@ namespace RopeWerks
 
         void News(CableNews n)
         {
+            if (n.Which > 0) { if (lines.TryGetValue(n.Id, out var has) && n.Which <= has.Line.Buckets.Count && n.Bucket != null) { has.Line.Buckets[n.Which - 1] = n.Bucket; has.Line.Weigh(); } return; }
             if (n.Moves) { if (lines.TryGetValue(n.Id, out var s)) { (s.Line.Gone, s.Line.Speed) = (n.Gone, n.Speed); if (Math.Abs(s.Gone - n.Gone) > 3) s.Gone = n.Gone; } return; }
             var before = lines.TryGetValue(n.Id, out var old) ? old : null; if (n.Line == null) { lines.Remove(n.Id); Forget(before); Redraw(before?.Line); return; }
             // The rope is only made again when it hangs in another way.
@@ -49,10 +50,10 @@ namespace RopeWerks
         string Planned()
         {
             var held = capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack; var cells = CableLaying.Of(held); if (cells.Count == 0 || held.Collectible is not ItemCoil coil) { Forget(planned); planned = null; plan = ""; return ""; }
-            var ba = capi.World.BlockAccessor; if (capi.World.Player.CurrentBlockSelection is { } sel && ba.GetBlock(sel.Position) is BlockCableWheel or BlockCableSaddle && !cells.Any(c => c.Equals(sel.Position))) cells.Add(sel.Position.Copy()); var stands = cells.Select(c => CableSystem.StandAt(ba, c)).Where(s => s != null).ToList(); if (stands.Count < 2) { Forget(planned); planned = null; plan = ""; return Lang.Get("ropewerks:cable-help-next"); }
+            var ba = capi.World.BlockAccessor; if (capi.World.Player.CurrentBlockSelection is { } sel && ba.GetBlock(sel.Position) is BlockCableWheel or BlockCableSaddle && !cells.Any(c => c.At.Equals(sel.Position)) && !CableSystem.TooSteep(cells[^1].At, sel.Position)) cells.Add((sel.Position.Copy(), ba.GetBlock(sel.Position) is BlockCableWheel)); var stands = cells.Select(c => CableSystem.StandAt(c.At, c.Wheel)).ToList(); if (stands.Count < 2) { Forget(planned); planned = null; plan = ""; return Lang.Get("ropewerks:cable-help-next"); }
             string now = string.Join(";", cells) + held.Collectible.Code + ItemCoil.StrandsOf(held); if (now != plan) { plan = now; Forget(planned); var spec = coil.SpecOf(held); var l = new Cable { KgPerBlock = spec.KgPerBlock, Breaks = spec.Breaks, Thickness = spec.Thickness, Texture = spec.Texture, Strands = ItemCoil.StrandsOf(held) }; l.SetStands(stands); planned = new Seen { Line = l }; }
             double have = 0; foreach (var name in new[] { GlobalConstants.hotBarInvClassName, GlobalConstants.backpackInvClassName }) if (capi.World.Player.InventoryManager.GetOwnInventory(name) is { } inv) foreach (var s in inv) if (s?.Itemstack?.Collectible == coil && ItemCoil.StrandsOf(s.Itemstack) == planned.Line.Strands && ItemCoil.RopeOf(s.Itemstack) == null) have += ItemCoil.LengthOf(s.Itemstack) * s.Itemstack.StackSize;
-            double deep = 0; foreach (var p in planned.Line.Pieces) deep = Math.Max(deep, planned.Line.Sag(p, planned.Line.Weight(p.Back))); return Lang.Get("ropewerks:cable-laying", stands.Count, Cable.Takes(stands).ToString("0"), have.ToString("0"), deep.ToString("0.0"));
+            double deep = 0; foreach (var p in planned.Line.Pieces) deep = Math.Max(deep, planned.Line.Sag(p, planned.Line.Weight(p.Back))); return Lang.Get("ropewerks:cable-laying", stands.Count, Math.Ceiling(Cable.Takes(stands)).ToString("0"), Math.Floor(have).ToString("0"), deep.ToString("0.0"));
         }
 
         // ------------------------------------------------------------ drawing
@@ -129,7 +130,7 @@ namespace RopeWerks
             hint.Say(aimed.Bucket == null ? "" : Bucket(aimed.Bucket));
         }
 
-        string Bucket(CableBucket b) { var goods = CableSystem.Read(b.Goods, capi.World); return goods.Count == 0 ? Lang.Get("ropewerks:cable-bucket-empty") : Lang.Get("ropewerks:cable-bucket", string.Join(", ", goods.Select(s => s.StackSize + " " + s.GetName())), b.Kg.ToString("0")); }
+        string Bucket(CableBucket b) { var goods = CableBoxes.Read(b.Goods, capi.World); return goods.Count == 0 ? Lang.Get("ropewerks:cable-bucket-empty") : Lang.Get("ropewerks:cable-bucket", string.Join(", ", goods.Select(s => s.StackSize + " " + s.GetName())), b.Kg.ToString("0")); }
 
         void Down(MouseEvent e)
         {
