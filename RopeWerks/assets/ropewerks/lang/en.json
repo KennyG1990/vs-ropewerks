@@ -149,7 +149,7 @@
 	"hint-hook-loose": "[Right click] pick up hook   [Ctrl + right click] remove hook",
 	"handbook-ropes-title": "Ropes and chains",
 	"block-cablewheel": "Cable wheel",
-	"blockdesc-cablewheel": "A grooved wheel that lies flat. An endless rope runs round two of them, over any number of saddles, and carries buckets there and back. A shaft from above or below turns it. The lever lets the line run or holds it. The screw on top pulls the rope tighter, on whichever of the two wheels you turn it. A line over free land is open to everybody.",
+	"blockdesc-cablewheel": "A grooved wheel that lies flat. An endless rope runs round two of them, over any number of saddles, and carries buckets there and back. A shaft from above or below turns it. Without one it runs only while more weight goes down than comes up: when the box at the bottom is full, the buckets come back full, and the line stands until they are emptied. The lever lets the line run or holds it. The screw on top pulls the rope tighter, on whichever of the two wheels you turn it. A line over free land is open to everybody.",
 	"block-cablesaddle": "Cable saddle",
 	"blockdesc-cablesaddle": "A beam with two rollers. It bears both ropes of a cableway on top of a pylon and turns itself to the line.",
 	"block-cablepost-fill-*": "Cableway chute",
