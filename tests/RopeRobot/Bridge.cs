@@ -9,6 +9,7 @@ using RopeWerks;
 using Vintagestory.API.Common;
 using Vintagestory.API.Common.Entities;
 using Vintagestory.API.MathTools;
+using Vintagestory.GameContent;
 
 namespace RopeRobot
 {
@@ -71,6 +72,19 @@ namespace RopeRobot
             var wheel = Pylon("cablewheel", 12, 6, -8); var other = Pylon("cablewheel", 12, 6, 8); yield return .1; var miller = new Guest(sapi, "cabler", Coil("flax").Roll(50)); Click(miller, wheel); Click(miller, other); var line = Cableways.LineAt(wheel); if (line == null) { Check("a cableway hangs before the restart", false, $"told {string.Join(" ", miller.Told)}"); yield break; }
             Hang(miller, line, 5); miller.Slot.Itemstack = new ItemStack(sapi.World.GetItem(new AssetLocation("game:flint")), 40); At(miller, line.Place(5, out _)); Deed(miller, line, CableAct.Put, 5); miller.Slot.Itemstack = null; Click(miller, wheel, box: BlockCableWheel.Screw); line.Gone = 3.5;
             sapi.WorldManager.SaveGame.StoreData("ropetest", Encoding.UTF8.GetBytes(string.Join(" ", new object[] { o.X, o.Y, o.Z, chain.Id, chain.Length, stone.Id, stone.Position.Y, lash.Id, lash.Length, raft.Id, line.Id, line.Notch }.Select(v => string.Format(CultureInfo.InvariantCulture, "{0:R}", v is double ? v : v.ToString()))))); yield return .3;
+        }
+
+        /// <summary>A world that a version players have already has built and saved. See tests/RopeOld.</summary>
+        IEnumerable<double> Upgraded()
+        {
+            yield return 1; var s = Encoding.UTF8.GetString(sapi.WorldManager.SaveGame.GetData("ropeold")).Split(' '); double N(int i) => double.Parse(s[i], CultureInfo.InvariantCulture); o = new BlockPos(int.Parse(s[0]), int.Parse(s[1]), int.Parse(s[2]), 0); var at = P(-6, 11, 0); Run(5);
+            var chain = atlas.GetRope(Guid.Parse(s[3])); var stone = atlas.GetBody(Guid.Parse(s[5])); var w = Is<WinchEntity>(at); Check("in a world of the version before, the stone still hangs on its winch, with the same lever and screw", chain != null && stone != null && w?.Rope?.Id == chain.Id && w.Gear == 0 && w.Notch == 3 && Math.Abs(chain.Length - N(4)) < .05 && Math.Abs(stone.Position.Y - N(6)) < .15 && Math.Abs(chain.Full - 25) < 1e-6, $"{chain?.Length:0.00} out, was {N(4):0.00}, gear {w?.Gear}, screw {w?.Notch}, {stone?.Position.Y - N(6):0.00} higher");
+            var thick = atlas.GetRope(Guid.Parse(s[7])); var hang = atlas.GetRope(Guid.Parse(s[9])); Check("three strands are still three, with their splice, and the hook is still on its rope", thick != null && Math.Abs(thick.Spec.Breaks - N(8)) < 1 && Math.Abs(thick.Full - 9) < 1e-6 && HookOps.HasSplice(thick, false) && hang != null && HookOps.HasHook(hang, false) && atlas.Ropes.Count == 3 && atlas.GetAllBodies().Count == 1, $"bears {thick?.Spec.Breaks / 9810:0.0} t, {thick?.Full:0.0} long, note {thick?.Note}, the other {hang?.Note}, {atlas.Ropes.Count} ropes, {atlas.GetAllBodies().Count} bodies");
+            var codes = s[10].Split(',').ToList(); var now = codes.Select((c, i) => Code(P(-10 + 2 * i, 1, 10))).ToList(); Check("every block stands where it stood, and the ring still knows whose it is", now.SequenceEqual(codes) && Is<RingEntity>(P(-2, 1, 6))?.OwnerUid == "saver", $"{string.Join(" ", now.Select((c, i) => c == codes[i] ? c : c + " INSTEAD OF " + codes[i]))}, ring of {Is<RingEntity>(P(-2, 1, 6))?.OwnerUid}");
+            var chest = ba.GetBlockEntity(P(8, 0, 0)) as BlockEntityContainer; var things = chest == null ? new List<ItemStack>() : Enumerable.Range(0, chest.Inventory.Count).Select(i => chest.Inventory[i].Itemstack).Where(x => x != null).ToList(); var lengths = things.Where(x => x.Collectible is ItemCoil).Select(x => (ItemCoil.LengthOf(x), ((ItemCoil)x.Collectible).SpecOf(x).Breaks / 9810, ItemCoil.IsSpliced(x))).ToList();
+            Check("everything in the chest is still there, and the coils are as long and as strong as before", things.Select(x => x.Collectible.Code.ToString()).SequenceEqual(s[11].Split(',')) && lengths.Count == 3 && Math.Abs(lengths[0].Item1 - 17.3) < 1e-6 && Math.Abs(lengths[1].Item1 - 7.4) < 1e-6 && lengths[1].Item3 && Math.Abs(lengths[2].Item1 - 12.5) < 1e-6 && Math.Abs(lengths[2].Item2 - 1.35) < .01, $"{things.Count} things of {s[11].Split(',').Length}, {string.Join(", ", lengths.Select(l => FormattableString.Invariant($"{l.Item1:0.0} blocks for {l.Item2:0.00} t{(l.Item3 ? " spliced" : "")}")))}");
+            var who = new Guest(sapi, "newcomer"); if (w != null && chain != null) { double was = chain.Length; Stand(who, Mid(at, x: 1.6, y: 0)); Click(who, at); Run(1); Click(who, at); Run(1); Check("and the winch lets out and holds", chain.Length > was + .5 && w.Gear == 0, $"let out {chain.Length - was:0.0}, gear {w.Gear}"); }
+            if (thick != null) { Stand(who, thick.PointAt(1).AddCopy(0, 0, .8)); Do(who, thick, RopeAct.CoilUp); var got = who.Bar.Select(q => q.Itemstack).FirstOrDefault(q => q?.Collectible is ItemCoil); Check("and the rope coils up with all its strands", got != null && atlas.GetRope(thick.Id) == null && Math.Abs(ItemCoil.LengthOf(got) - 9) < 1e-6 && Math.Abs(((ItemCoil)got.Collectible).SpecOf(got).Breaks - N(8)) < 1, $"{ItemCoil.LengthOf(got):0.0} blocks, told {who.Told.LastOrDefault()}"); }
         }
 
         IEnumerable<double> After()
