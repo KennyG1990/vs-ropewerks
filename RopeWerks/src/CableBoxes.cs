@@ -36,6 +36,9 @@ namespace RopeWerks
         InventoryBase Open(BlockPos p) => Ba.GetBlockEntity(p) is IBlockEntityContainer box and not BlockEntityBarrel { Sealed: true } ? box.Inventory as InventoryBase : null;
         Box Of(BlockPos p) { if (!all.TryGetValue(p, out var b)) { b = all[p.Copy()] = new Box { Pos = p.Copy() }; if (Loaded(p)) Look(b); else b.Away = true; } return b; }
 
+        /// <summary>A post works with this box. It goes into the book while somebody is near enough to see it, or nobody would know later what is in it and what fits.</summary>
+        public void Know(BlockPos p) { if (p != null && Loaded(p)) Of(p); }
+
         // ------------------------------------------------------------ which box
 
         /// <summary>The box a post works with: behind a chute or on top of it, under the rope for a tipping post. What it was before, as long as nobody is near enough to see it.</summary>
@@ -60,10 +63,10 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ goods in and out
 
-        /// <summary>Puts a stack to the others, as much of it as goes in. What does not stays in the stack.</summary>
+        /// <summary>Puts a stack to the others, as much of it as goes in. What does not stays in the stack. The game itself mixes them, so that old berries do not become fresh among new ones.</summary>
         public static bool Into(IWorldAccessor world, List<ItemStack> all, ItemStack s, int slots)
         {
-            bool some = false; foreach (var o in all) { if (s.StackSize <= 0) return some; int room = o.Collectible.MaxStackSize - o.StackSize; if (room <= 0 || !o.Equals(world, s, GlobalConstants.IgnoredStackAttributes)) continue; int n = Math.Min(room, s.StackSize); o.StackSize += n; s.StackSize -= n; some = true; }
+            bool some = false; foreach (var o in all) { if (s.StackSize <= 0) return some; int room = o.Collectible.MaxStackSize - o.StackSize; if (room <= 0 || !o.Equals(world, s, GlobalConstants.IgnoredStackAttributes)) continue; var from = new DummySlot(s); if (from.TryPutInto(world, new DummySlot(o), Math.Min(room, s.StackSize)) > 0) some = true; if (from.Empty) s.StackSize = 0; }
             while (s.StackSize > 0 && all.Count < slots) { var part = s.Clone(); part.StackSize = Math.Min(s.StackSize, s.Collectible.MaxStackSize); s.StackSize -= part.StackSize; all.Add(part); some = true; } return some;
         }
         bool Into(List<ItemStack> list, ItemStack s, int slots) => Into(sapi.World, list, s, slots);
