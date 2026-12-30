@@ -77,10 +77,10 @@ namespace RopeRobot
                 led2.Clear(); RopeEnd AtBeast() => RopeEnd.ToEntity(beast.EntityId, new Vec3d(0, .9, 0), 0);
                 foreach (var how in new[] { "its hook", "the hook of the post", "the grass" }) foreach (var name in new[] { "stranger", "owner" })
                 {
-                    foreach (var x in atlas.Ropes.ToList()) atlas.RemoveRope(x.Id); bool onPost = how == "the hook of the post", grass = how == "the grass"; var flax = Coil("flax").Spec; var near = Mid(peg, y: 1.04);
-                    var lead3 = atlas.AddRope(flax, AtBeast(), RopeEnd.Loose(), 4, 10); var second = atlas.AddRope(flax, RopeEnd.ToWorld(near, peg), RopeEnd.Loose(), 6, 10);
+                    foreach (var x in atlas.Ropes.ToList()) atlas.RemoveRope(x.Id); bool onPost = how == "the hook of the post", grass = how == "the grass"; var flax = Coil("flax").Spec; var near = Mid(peg, y: 1.04); var hitch = beast.Pos.XYZ.AddCopy(0, .9, 0); var meet = hitch + (near - hitch) * .4;
+                    var lead3 = atlas.AddRope(flax, AtBeast(), RopeEnd.Loose(), 4, 10, new[] { hitch, meet }); var second = atlas.AddRope(flax, RopeEnd.ToWorld(near, peg), RopeEnd.Loose(), 6, 10, new[] { near, meet });
                     if (onPost) { second.Note = HookOps.AddToken(second.Note, HookOps.HookBToken); atlas.TieRope(lead3.Id, true, RopeEnd.ToHook(second.Id, true)); } else { lead3.Note = HookOps.AddToken(lead3.Note, HookOps.HookBToken); atlas.TieRope(second.Id, true, RopeEnd.ToHook(lead3.Id, true)); }
-                    if (grass) atlas.TieRope(second.Id, false, RopeEnd.Loose()); Run(.5); var g = new Guest(sapi, name); Stand(g, grass ? second.PointAt(0).AddCopy(0, 0, .5) : Mid(peg, y: 0, z: -.8)); Do(g, second, grass ? RopeAct.TakeEnd : RopeAct.OpenKnot);
+                    if (grass) atlas.TieRope(second.Id, false, RopeEnd.Loose()); Run(1); var g = new Guest(sapi, name); Stand(g, grass ? second.PointAt(0).AddCopy(0, 0, .5) : Mid(peg, y: 0, z: -.8)); Do(g, second, grass ? RopeAct.TakeEnd : RopeAct.OpenKnot);
                     led2.Add($"{how} {name} {(InHand(g)?.Id == second.Id ? "led" : "no")} {g.Told.LastOrDefault()}"); g.Slot.Itemstack = null;
                 }
                 Check("nor by a rope that is joined to its lead with a hook", led2.SequenceEqual(new[] { "its hook", "the hook of the post", "the grass" }.SelectMany(how => new[] { how + " stranger no ropewerks-animal-not-yours", how + " owner led " })), $"{string.Join("; ", led2)}");
