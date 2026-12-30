@@ -65,6 +65,8 @@ namespace RopeWerks
 
         public static bool IsRingOrAnchor(Block b) => b is BlockRing or BlockAnchor;
         public static bool IsLoadHardware(Block b) => b is BlockRing or BlockAnchor or BlockPulley;
+        /// <summary>Whether there is more to a load aboard than rings, anchors and pulleys.</summary>
+        static bool IsCargo(IWorldAccessor world, ISubGridBody ship, List<BlockPos> cells) => cells.Any(c => ship.GetBlockCode(c.X, c.Y, c.Z) is { Length: > 0 } code && !IsLoadHardware(world.GetBlock(new AssetLocation(code))));
 
         /// <summary>
         /// Server/client mass &amp; displacement matching AtlasCore Weights.Of + Matter.Density directly (zero drift).
@@ -195,7 +197,7 @@ namespace RopeWerks
         {
             var owners = new HashSet<string>(StringComparer.Ordinal);
             if (!string.IsNullOrWhiteSpace(actorUid)) owners.Add(actorUid.Trim());
-            var ba = world.BlockAccessor;
+            var ba = world.BlockAccessor; bool cargo = aboardShip != null && IsCargo(world, aboardShip, load);
             foreach (var p in load)
             {
                 BlockPos bePos = aboardShip != null ? atlas?.LivePos(aboardShip.Id, p.X, p.Y, p.Z) : p;
@@ -203,7 +205,7 @@ namespace RopeWerks
                 {
                     var be = ba.GetBlockEntity(bePos);
                     if (be is RingEntity re && !string.IsNullOrWhiteSpace(re.OwnerUid)) owners.Add(re.OwnerUid);
-                    else if (be is AnchorEntity ae && !string.IsNullOrWhiteSpace(ae.OwnerUid)) owners.Add(ae.OwnerUid);
+                    else if (!cargo && be is AnchorEntity ae && !string.IsNullOrWhiteSpace(ae.OwnerUid)) owners.Add(ae.OwnerUid);
                 }
                 if (aboardShip == null && world.Claims?.Get(p) is { Length: > 0 } claims)
                 {
@@ -430,15 +432,16 @@ namespace RopeWerks
         }
 
         /// <summary>
-        /// Aboard no land claim says whose a load is. The rings and anchors on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.
+        /// Aboard no land claim says whose a load is. The rings on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.
+        /// An anchor says whose the anchor is, and nothing about the cargo it stands beside.
         /// </summary>
         public static bool MayCastOff(ICoreAPI api, IAtlasPhysicsApi atlas, ISubGridBody ship, List<BlockPos> cells, IServerPlayer by)
         {
-            if (by == null || by.HasPrivilege(Privilege.controlserver)) return true; bool owned = false;
+            if (by == null || by.HasPrivilege(Privilege.controlserver)) return true; bool owned = false, cargo = IsCargo(api.World, ship, cells);
             foreach (var c in cells)
             {
                 if (atlas.LivePos(ship.Id, c.X, c.Y, c.Z) is not { } at) continue;
-                string owner = api.World.BlockAccessor.GetBlockEntity(at) switch { RingEntity r => r.OwnerUid, AnchorEntity a => a.OwnerUid, _ => null };
+                string owner = api.World.BlockAccessor.GetBlockEntity(at) switch { RingEntity r => r.OwnerUid, AnchorEntity a when !cargo => a.OwnerUid, _ => null };
                 if (string.IsNullOrEmpty(owner)) continue; if (owner == by.PlayerUID) return true; owned = true;
                 var theirs = (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships;
                 if (theirs != null && by.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid))) return true;

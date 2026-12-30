@@ -1,5 +1,5 @@
 """Play with ropes in the real game window (the dev editor without a screen), with keys and mouse. Needs the vs-live repository beside this one, and the game lock.
-Usage: hands.py cargo,winch,bridge,animal,cable,grapnel,lift,knife,zip,watch ZIP... one after the other in the same world. The ZIPs are the mods to play with: Atlas Core, RopeWerks, and SledWerks for cargo. Rope Hands is built and added here. SIZE=1280x720 is optional.
+Usage: hands.py cargo,winch,bridge,animal,cable,grapnel,lift,knife,zip,watch,busy ZIP... one after the other in the same world. The ZIPs are the mods to play with: Atlas Core, RopeWerks, and SledWerks for cargo. Rope Hands is built and added here. SIZE=1280x720 is optional.
 Pictures and logs stay in run/hands."""
 import importlib.util, json, os, re, shutil, subprocess, sys, time, uuid, zipfile
 from pathlib import Path
@@ -32,7 +32,10 @@ blank = run / "blank"; (blank / "assets/ropeblank/lang").mkdir(parents=True); (b
 env = os.environ.copy(); env.update(VSLIVE_DATA_PATH=str(run / "data"), VSLIVE_PREFS_PATH=str(run / "prefs.json"), VSLIVE_MCP_AGENTS_PATH=str(run / "agents.json"), VSLIVE_LAYOUT_PROFILE="rope-" + tag, VSLIVE_MUTE="1", VSLIVE_HEADLESS="1", VSLIVE_SCRUB_SIGNIN="1")
 for k in ("VSLIVE_TEST_WORLD", "VSLIVE_MCP_TOKEN"): env.pop(k, None)
 for k in ("VSLIVE_DATA_PATH", "VSLIVE_PREFS_PATH", "VSLIVE_MCP_AGENTS_PATH"): os.environ[k] = env[k]
-world = "rope-" + tag; log = run / "data/Logs/client-main.log"; t0 = time.time(); say = lambda *a: print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
+world = "rope-" + tag; log = run / "data/Logs/client-main.log"; t0 = time.time(); failed = 0
+def say(*a):
+    """Whatever begins with FAIL makes the whole run end as failed."""
+    global failed; failed += str(a[0]).startswith("FAIL"); print(f"[{time.time() - t0:4.0f}s]", *a, flush=True)
 wide, high = os.environ.get("SIZE", "1280x720").split("x"); start = subprocess.STARTUPINFO(); start.dwFlags |= subprocess.STARTF_USESHOWWINDOW; start.wShowWindow = 4
 ed = subprocess.Popen([str(ROOT / "bin/VsLive.Editor.exe"), "--headless", "--play", "--width", wide, "--height", high, "--api-port", str(h.G), "--world", world, "--mod", str(blank)], cwd=ROOT, env=env, startupinfo=start)
 try:
@@ -66,3 +69,4 @@ finally:
     for n in ("clientsettings.json", "clientsettings.json.bkp", "clientsettings.bkp"): (run / "data" / n).unlink(missing_ok=True)   # these copies hold sign-in data
     errs = {l[20:260] for f in ("client-main.log", "server-main.log") if (run / "data/Logs" / f).exists() for l in (run / "data/Logs" / f).read_text("utf-8", "replace").splitlines() if re.search(r"\[(Error|Fatal)\]", l)}
     print("FAIL" if errs else "PASS", "no errors in the logs of the game:", len(errs)); print("\n".join(sorted(errs)[:12])); print(run)
+sys.exit(1 if failed or errs else 0)
