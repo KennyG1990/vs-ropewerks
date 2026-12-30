@@ -421,6 +421,12 @@ namespace RopeWerks
             var groups = crew.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries); return groups.Length > 0 && by.Groups?.Any(g => groups.Contains(g.GroupUid.ToString())) == true;
         }
 
+        /// <summary>Whether somebody may have the end of a rope in the hand whose other end is there. An animal follows whoever has its lead, and pulls what that is tied to next.</summary>
+        bool MayLead(IServerPlayer by, RopeEnd e)
+        {
+            if (e.Tie != RopeTie.Entity || sapi.World.GetEntityById(e.EntityId) is not { } animal || MayHitch(by, animal)) return true; Tell(by, "animal-not-yours"); return false;
+        }
+
         /// <summary>Ties a coil of rope or chain directly to a harnessed draft animal (zero-DLL via WatchedAttributes).</summary>
         public bool TieToEntity(IServerPlayer by, ItemSlot slot, Entity target)
         {
@@ -748,7 +754,7 @@ namespace RopeWerks
                     break;
                 case RopeAct.TakeEnd:
                     if (IsHarpoonRope(r) || end.Tie != RopeTie.Loose || ItemOf(r) is not { Ladder: false } kind) return;
-                    if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return;
+                    if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return; if (!MayLead(by, m.EndB ? r.A : r.B)) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
                     // The coil is always at end B. A rope is not turned round in somebody's hand: one pair of hands holds it, and the other end waits.
@@ -838,7 +844,7 @@ namespace RopeWerks
             if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return; }
             if (r.A.Tie == RopeTie.Hand || r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
             var stays = endB ? r.A : r.B; if (!MayUse(by, stays)) return;
-            if (stays.Tie == RopeTie.Entity && sapi.World.GetEntityById(stays.EntityId) is { } animal && !MayHitch(by, animal)) { Tell(by, "animal-not-yours"); return; }
+            if (!MayLead(by, stays)) return;
             if (InUse(r)) { Tell(by, "in-use"); return; }
             // A lashing lies over the cargo only while both of its knots hold.
             bool lashed = HookOps.HasToken(r.Note, Lashing.Token); var hand = HandOf(by.Entity);

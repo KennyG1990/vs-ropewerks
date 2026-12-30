@@ -17,7 +17,7 @@ namespace RopeWerks
     {
         [ProtoMember(1)] public int X; [ProtoMember(2)] public int Y; [ProtoMember(3)] public int Z;
         [ProtoMember(4)] public byte[] Has; [ProtoMember(5)] public byte[] Owed; [ProtoMember(6)] public byte[] Due;
-        [ProtoMember(7)] public int Slots; [ProtoMember(8)] public bool Gives; [ProtoMember(9)] public bool OneKind;
+        [ProtoMember(7)] public int Slots; [ProtoMember(8)] public bool Gives; [ProtoMember(9)] public bool OneKind; [ProtoMember(10)] public bool Shut;
     }
 
     /// <summary>
@@ -40,6 +40,9 @@ namespace RopeWerks
 
         /// <summary>A post works with this box. It goes into the book while somebody is near enough to see it, or nobody would know later what is in it and what fits.</summary>
         public void Know(BlockPos p) { if (p != null && Loaded(p)) Of(p); }
+
+        /// <summary>Something falls where nobody is. The game would lose it there, so it goes into the book and lies there when somebody comes.</summary>
+        public void Falls(BlockPos at, ItemStack s) { if (s is { StackSize: > 0 }) Of(at).Due.Add(s); }
 
         // ------------------------------------------------------------ which box
 
@@ -157,8 +160,8 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ saving
 
-        public List<CableBox> Save() => all.Values.Select(b => { if (!b.Away) Look(b); return new CableBox { X = b.Pos.X, Y = b.Pos.Y, Z = b.Pos.Z, Has = Write(b.Has), Owed = Write(b.Owed), Due = Write(b.Due), Slots = b.Slots, Gives = b.Gives, OneKind = b.OneKind }; }).ToList();
-        public void Load(IEnumerable<CableBox> saved) { all.Clear(); foreach (var s in saved) { var b = new Box { Pos = new BlockPos(s.X, s.Y, s.Z, 0), Away = true, Has = Read(s.Has, sapi.World), Owed = Read(s.Owed, sapi.World), Due = Read(s.Due, sapi.World), Slots = s.Slots, Gives = s.Gives, OneKind = s.OneKind }; all[b.Pos] = b; } }
+        public List<CableBox> Save() => all.Values.Select(b => { if (!b.Away) Look(b); return new CableBox { X = b.Pos.X, Y = b.Pos.Y, Z = b.Pos.Z, Has = Write(b.Has), Owed = Write(b.Owed), Due = Write(b.Due), Slots = b.Slots, Gives = b.Gives, OneKind = b.OneKind, Shut = b.Shut }; }).ToList();
+        public void Load(IEnumerable<CableBox> saved) { all.Clear(); foreach (var s in saved) { var b = new Box { Pos = new BlockPos(s.X, s.Y, s.Z, 0), Away = true, Has = Read(s.Has, sapi.World), Owed = Read(s.Owed, sapi.World), Due = Read(s.Due, sapi.World), Slots = s.Slots, Gives = s.Gives, OneKind = s.OneKind, Shut = s.Shut }; all[b.Pos] = b; } }
 
         public static List<ItemStack> Read(byte[] from, IWorldAccessor world) { var all = new List<ItemStack>(); if (from == null || from.Length == 0) return all; using var r = new BinaryReader(new MemoryStream(from)); int n = r.ReadInt32(); for (int i = 0; i < n; i++) { var s = new ItemStack(r); if (s.ResolveBlockOrItem(world)) all.Add(s); } return all; }
         public static byte[] Write(List<ItemStack> all) { if (all == null || all.Count == 0) return null; using var m = new MemoryStream(); using var w = new BinaryWriter(m); w.Write(all.Count); foreach (var s in all) s.ToBytes(w); return m.ToArray(); }
