@@ -179,6 +179,22 @@ namespace RopeRobot
             for (int k = 0; k < 6; k++) { Do(stranger, Cable(), RopeAct.HaulIn); yield return .1; } double kept = bridge.Length; for (int k = 0; k < 6; k++) { Do(holder, Cable(), RopeAct.HaulIn); yield return .1; }
             int gone = holder.Told.Count; foreach (bool endB in new[] { false, true }) { Stand(holder, Mid(banks[endB ? 3 : 1], y: 1, z: 1.5)); Do(holder, Cable(), RopeAct.CoilUp, endB); } Check("nobody coils up a cable of a bridge", Cable() != null && holder.Rope == 0 && holder.Told.Skip(gone).SequenceEqual(new[] { "ropewerks-bridge-cable", "ropewerks-bridge-cable" }), $"still there {Cable() != null}, {holder.Rope:0.0} blocks in the bag, told {string.Join(" ", holder.Told.Skip(gone))}");
             Check("a bridge with one bank on claimed land is drawn in only by whoever has the right on both, and its ends stay where they are", lay && Math.Abs(kept - wide) < 1e-6 && bridge.Length < wide - .2 && Lies(), $"{wide:0.00} long, after the stranger {kept:0.00}, after the owner {bridge.Length:0.00}, ends as before {lay} {Lies()}"); atlas.RemoveSpan(bridge.Id); sapi.World.Claims.Remove(land); Clear();
+            // Tied to a post on claimed land, with its loose end outside: a stranger cannot coil it up from either end, and its owner can.
+            {
+                var claimPost = Set("rock-granite", -6, 0, -5); var claim = new LandClaim { OwnedByPlayerUid = "owner", LastKnownOwnerName = "owner", ProtectionLevel = 1 };
+                claim.Areas.Add(new Cuboidi(claimPost.X - 1, claimPost.Y - 2, claimPost.Z - 1, claimPost.X + 1, claimPost.Y + 2, claimPost.Z + 1)); sapi.World.Claims.Add(claim);
+                try
+                {
+                    var knot = Mid(claimPost, y: .5, z: 1.04); var made = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToWorld(knot, claimPost), RopeEnd.Loose(), 8, 8, new[] { knot, knot.AddCopy(0, 0, 7.9) }); Run(.5);
+                    var outsider = new Guest(sapi, "stranger"); var claimant = new Guest(sapi, "owner");
+                    Stand(outsider, made.PointAt(0).AddCopy(0, -1, 1)); Do(outsider, made, RopeAct.CoilUp, false); bool keptNear = atlas.GetRope(made.Id) != null;
+                    if (atlas.GetRope(made.Id) != null) { Stand(outsider, made.PointAt(made.Length).AddCopy(0, -1, 1)); Do(outsider, made, RopeAct.CoilUp, true); }
+                    Check("a stranger cannot coil up a rope that is tied on somebody's land, not even by its loose end", keptNear && atlas.GetRope(made.Id) != null && outsider.Rope == 0 && outsider.Told.SequenceEqual(new[] { "noprivilege-use-landclaimed", "noprivilege-use-landclaimed" }), $"rope {(atlas.GetRope(made.Id) != null ? "still there" : "gone")}, stranger has {outsider.Rope:0.0} blocks of it and was told {string.Join(", ", outsider.Told)}");
+                    if (atlas.GetRope(made.Id) != null) { Stand(claimant, made.PointAt(made.Length).AddCopy(0, -1, 1)); Do(claimant, made, RopeAct.CoilUp, true); }
+                    Check("its owner can", atlas.GetRope(made.Id) == null && Math.Abs(claimant.Rope - 8) < 1e-6, $"{atlas.Ropes.Count} ropes left, owner has {claimant.Rope:0.0} blocks, told {string.Join(", ", claimant.Told)}");
+                }
+                finally { sapi.World.Claims.Remove(claim); Clear(); ba.SetBlock(0, claimPost); }
+            }
             // Another mod asks for more rope than there is.
             var top = Set("rock-granite", 0, 8, 6); var hangs = atlas.AddRope(Coil("flax").Spec, RopeEnd.Loose(), RopeEnd.ToWorld(Mid(top, y: -.04), top), 3, 5); ropes.DrawIn(hangs.Id, 9); Check("nobody lets out more rope than there is", Math.Abs(hangs.Length - 5) < 1e-6 && Math.Abs(hangs.Full - 5) < 1e-6, $"{hangs.Length:0.0} of {hangs.Full:0.0}");
         }
@@ -379,6 +395,53 @@ namespace RopeRobot
                 Set("ropewerks:winch-south", 8, 6, 0); yield return .1; below = new Guest(sapi, "gatekeeper2" + of, Coil(of).Roll(20)); Stand(below, Mid(gate, x: 1.6, y: 0)); Click(below, gate); chain = Is<WinchEntity>(gate).Rope; Run(.5); double shut = chain.Length; Stand(below, chain.PointAt(0).AddCopy(0, -1.6, 2)); double hardest = 0; int broke = 0; void Broke(IRope x, IRope y) => broke++; atlas.RopeBroke += Broke; for (int i = 0; i < 4; i++) { Do(below, chain, RopeAct.TakeEnd); Run(1, () => hardest = Math.Max(hardest, chain.Tension)); } atlas.RopeBroke -= Broke;
                 Check($"{of}: from a locked winch nothing comes, it says why, and nothing jerks", broke == 0 && hardest < 1000 && atlas.GetRope(chain.Id) is { } all && Math.Abs(all.Full - 20) < 1e-6 && Math.Abs(all.Length - shut) < .001 && all.A.Tie == RopeTie.Loose && below.Told.Contains("ropewerks-winch-slipped"), $"broken {broke}, {shut:0.00} then {chain.Length:0.00} out of {atlas.GetRope(chain.Id)?.Full:0.0}, end {chain.A.Tie}, {hardest:0} N at most, told {below.Told.LastOrDefault()}"); Clear(); ba.SetBlock(0, gate); yield return .1;
             }
+            foreach (double w in ShipWinching()) yield return w;
+        }
+
+        /// <summary>The winch aboard a ship: screw 1 to 5, crank direction, a cut chain, the coil taken off, and a broken winch.</summary>
+        IEnumerable<double> ShipWinching()
+        {
+            Clear(); yield return .05;
+            var raft = Raft(18, 3, (0, 1, 2, "ropewerks:winch-south")); raft.IsAnchored = true; yield return .3;
+            var pos = atlas.LivePos(raft.Id, 0, 1, 2); WinchEntity W() => Is<WinchEntity>(pos);
+            var who = new Guest(sapi, "bosun", Coil("iron").Roll(40)); Stand(who, raft.LocalToWorld(new Vec3d(1.5, 1, 1.5)));
+            if (W() == null) { Check("a winch stands aboard", false, $"no entity at {pos}"); yield break; }
+            Click(who, pos); var r = W().Rope;
+            Check("aboard, a coil goes onto the winch, and the lever stands on locked", r != null && who.Slot.Empty && W().Gear == 0 && Math.Abs(r.Full - 40) < 1e-6 && r.Length < .8 && RopeSystem.OnWinch(r) && r.B.Tie == RopeTie.Body && r.B.BodyId == raft.Id, $"{r?.Length:0.0} of {r?.Full:0.0} out, gear {W().Gear}, end {r?.B.Tie}"); if (r == null) yield break;
+            atlas.SetRopeLength(r.Id, 1.6, r.Full); Run(1);
+            var stone = Load(r.PointAt(0).AddCopy(0, -.2, .6), "rock-granite"); atlas.TieRope(r.Id, false, TopOf(stone)); Run(4); double hung = r.Length;
+            int began = W().Notch; for (int i = 0; i < 6; i++) Click(who, pos, shift: true, box: BlockWinch.Screw); int least = W().Notch;
+            Check("aboard, the brake screw goes notch by notch and stops at its end", began == 2 && least == 0 && W().Gear == 0, $"began at {began}, tight {least}, gear {W().Gear}");
+            foreach (var (notch, drop) in new[] { (0, 2.0), (1, 3.0), (2, 5.0), (3, 7.0), (4, 7.0) })
+            {
+                for (int i = 0; i < 6 && W().Notch < notch; i++) Click(who, pos, box: BlockWinch.Screw);
+                if (notch == 4) Click(who, pos, box: BlockWinch.Screw);
+                double lets = WinchEntity.Lets[notch], y0 = stone.Position.Y, t0 = clock, fast = 0;
+                Click(who, pos); bool goes = W().Gear == -1;
+                for (int i = 0; i < 400 && y0 - stone.Position.Y < drop; i++) Run(.05, () => fast = Math.Max(fast, r.Running));
+                double took = clock - t0, fell = y0 - stone.Position.Y; Click(who, pos); Run(5); double held = r.Length; Run(5);
+                bool pace = double.IsFinite(lets) ? fast > lets * .8 && fast < lets * 1.1 && took > (drop - .2) / lets : fast > 5;
+                Check($"aboard, screw at {notch + 1} of 5: {(double.IsFinite(lets) ? $"{stone.Mass / 1000:0.0} t come down at {lets:0.0} blocks a second" : "nothing holds the stone back")}, and the brake catches it", atlas.GetRope(r.Id) != null && W().Notch == notch && goes && fell >= drop - .1 && pace && Math.Abs(r.Length - held) < .05 && W().Gear == 0, $"{fell:0.0} blocks in {took:0.0} s, notch {W().Notch}, {fast:0.0} at most, slipped {Math.Abs(r.Length - held):0.00} afterwards, gear {W().Gear}");
+                if (notch < 4) for (double l = r.Length; l > hung; l -= .1) { atlas.SetRopeLength(r.Id, Math.Max(hung, l - .1), r.Full); Run(.05); } Run(2); yield return .05;
+            }
+            // Crank direction only: cannot lift the stone, reels in a lighter anchor, and stays braked afterwards.
+            double was = r.Length; Crank(who, pos, 4); double heavy = was - r.Length; atlas.RemoveBody(stone.Id); Run(.5);
+            var light = Load(r.PointAt(0), "ropewerks:anchor-north"); atlas.TieRope(r.Id, false, TopOf(light)); Run(3); was = r.Length; Crank(who, pos, 6);
+            Check($"aboard, one crank lifts {light.Mass:0} kg and not the stone, and it is braked afterwards", Math.Abs(heavy) < .1 && was - r.Length > .1 && who.Told.Contains("ropewerks-winch-too-heavy") && W().Gear == 0, $"the stone {heavy:0.00} up, the other {was - r.Length:0.00} up, gear {W().Gear}");
+            // Cut below the winch: the upper piece stays on the drum.
+            double full = r.Full; var two = atlas.PartRope(r.Id, 2); var on = W().Rope;
+            Check("aboard, a cut chain stays on the drum", two != null && on != null && on.Id == two[1].Id && !RopeSystem.OnWinch(two[0]) && on.B.Tie == RopeTie.Body && on.B.BodyId == raft.Id && Math.Abs(on.Full - (full - 2)) < 1e-6, $"{on?.Length:0.0} of {on?.Full:0.0} on the winch, the piece below is {two?[0].Length:0.0}");
+            if (two != null) atlas.RemoveRope(two[0].Id); atlas.RemoveBody(light.Id); Run(.5);
+            // Ctrl and a click takes the remaining coil off the drum.
+            Click(who, pos, ctrl: true);
+            Check("aboard, Ctrl and a click takes the coil off", W().Rope == null && Math.Abs(who.Rope - (full - 2)) < .06, $"{who.Rope:0.0} blocks in the hand, told {who.Told.LastOrDefault()}");
+            // Broken with something hanging on it: all of the chain goes free and none is lost.
+            Click(who, pos); r = W().Rope; if (r == null) { Check("aboard, the coil goes on again", false, $"{who.Told.LastOrDefault()}"); yield break; }
+            double had = r.Full; atlas.SetRopeLength(r.Id, 1.6, had); Run(1);
+            var hanging = Load(r.PointAt(0).AddCopy(0, -.2, .6), "ropewerks:anchor-north"); atlas.TieRope(r.Id, false, TopOf(hanging)); Run(4);
+            W().OnBlockBroken(null); ba.SetBlock(0, pos); Run(1);
+            Check("aboard, a broken winch lets all of its chain go, and loses none", atlas.GetRope(r.Id) is { } fell2 && fell2.B.Tie == RopeTie.Loose && Math.Abs(fell2.Length - had) < 1e-6 && Math.Abs(fell2.Full - had) < 1e-6 && !RopeSystem.OnWinch(fell2), $"{atlas.GetRope(r.Id)?.Length:0.0} of {had:0.0} blocks, end {atlas.GetRope(r.Id)?.B.Tie}");
+            Clear(); yield return .05;
         }
 
         // ------------------------------------------------------------ winch, by a shaft
