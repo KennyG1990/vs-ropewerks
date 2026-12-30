@@ -560,8 +560,8 @@ namespace RopeWerks
                 double holdLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, true), r.Spec.Chain);
                 // The rope ends in the hand, and that is in front of the body. Somebody who has turned their back to the knot has it all out sooner. Round a corner the straight way never gets as long as the rope: there the rope itself says that all of it is out.
                 if (r.Tension < holdLimit || !all && far < r.Full && PathLength(r, HandOf(who.Entity), false) < r.Full) { strained.Remove(r.Id); continue; }
-                // One jerk goes through the hand, for example when a ship rolls. It slips when it still pulls that hard a moment later.
-                if ((strained[r.Id] = strained.GetValueOrDefault(r.Id) + 1) < 3) continue; strained.Remove(r.Id);
+                // One jerk goes through the hand, for example when a ship rolls. It slips when it still pulls that hard a moment later, and at once before the rope itself tears.
+                if (r.Tension < r.EffectiveBreaks * .4 && (strained[r.Id] = strained.GetValueOrDefault(r.Id) + 1) < 3) continue; strained.Remove(r.Id);
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
             }
             foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>())
@@ -827,8 +827,9 @@ namespace RopeWerks
         }
 
         /// <summary>
-        /// Opens one knot, and that end lies in the hand. The other knot stays, and nobody is asked about it. A grapnel at that end comes off, a fitted hook stays on.
-        /// It is refused where coiling up is refused, and when the rope is too short to reach the hand: it would slip away at once.
+        /// Opens one knot, and that end lies in the hand. The other knot stays. A grapnel at that end comes off, a fitted hook stays on.
+        /// It is refused where coiling up is refused, with more pull in it than a hand bears, and when the rope is too short to reach the hand: it would slip away at once.
+        /// The other end counts as well: a ship would drift off from somebody's pier, and an animal would follow whoever has its lead.
         /// </summary>
         void OpenKnot(IServerPlayer by, IRope r, bool endB)
         {
@@ -836,11 +837,14 @@ namespace RopeWerks
             if (by.InventoryManager.ActiveHotbarSlot is not { Empty: true } slot) { Tell(by, "hand-full"); return; }
             if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return; }
             if (r.A.Tie == RopeTie.Hand || r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
+            var stays = endB ? r.A : r.B; if (!MayUse(by, stays)) return;
+            if (stays.Tie == RopeTie.Entity && sapi.World.GetEntityById(stays.EntityId) is { } animal && !MayHitch(by, animal)) { Tell(by, "animal-not-yours"); return; }
             if (InUse(r)) { Tell(by, "in-use"); return; }
-            if (r.Tension > Untie) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
             // A lashing lies over the cargo only while both of its knots hold.
             bool lashed = HookOps.HasToken(r.Note, Lashing.Token); var hand = HandOf(by.Entity);
-            double way = lashed && Where(endB ? r.A : r.B) is { } other ? other.DistanceTo(hand) : PathLength(r, hand, !endB);
+            // A turn round a post on the way holds for the hand, one at the knot does not.
+            int turns = lashed ? 0 : r.Guides?.Sum(g => g.Turns) ?? 0; if (r.Tension > Math.Min(Untie, Pull * 1.6 * RopeEnd.CapstanMultiplier(turns, r.Spec.Chain))) { Tell(by, "under-load", (r.Tension / 9.81).ToString("0")); return; }
+            double way = lashed && Where(stays) is { } other ? other.DistanceTo(hand) : PathLength(r, hand, !endB);
             if (way > r.Full) { Tell(by, "knot-short"); return; }
             var at = r.PointAt(endB ? r.Length : 0); bool grapnel = Fluke.Has(r, endB); LetBe(r.Id);
             if (lashed) { Atlas.ClearRopeGuides(r.Id); r.Note = HookOps.RemoveToken(r.Note, Lashing.Token); }

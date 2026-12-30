@@ -69,7 +69,7 @@ def build():
     need, have = info(MOD)["dependencies"]["atlasphysics"], info(ATLAS)["version"]
     if age(have) < age(need): sys.exit(f"RopeWerks needs Atlas Core {need} or newer, but the one in reach is {have}. Check out the right branch there or set ATLAS_CORE.")
     atlas = compile_mod("AtlasCore", ATLAS, API[:2] + API[3:] + MORE + LIBS)
-    ropes = compile_mod("RopeWerks", MOD, API + [atlas], strict=True)
+    ropes = compile_mod("RopeWerks", MOD, API + [MORE[1], atlas], strict=True)
     robot = compile_mod("RopeRobot", ROBOT, API + MORE + [atlas, ropes])
     return [pack(TEST / "atlasphysics.zip", ATLAS, atlas), pack(DIST / f"RopeWerks_{info(MOD)['version']}.zip", MOD, ropes), pack(TEST / "ropewerks-robot.zip", ROBOT, robot)]
 
@@ -86,7 +86,7 @@ def before(tag):
         if tar.returncode: sys.exit(f"{repo.name} has no {tag} here. git fetch --tags brings it.")
         with tarfile.open(fileobj=io.BytesIO(tar.stdout)) as t: t.extractall(to, filter="data")
     source(REPO, tag, root / "ropes", "RopeWerks", "LICENSE"); mod = root / "ropes/RopeWerks"; needs = "v" + info(mod)["dependencies"]["atlasphysics"]; source(ATLAS.parent, needs, root / "atlas", "AtlasCore", "LICENSE"); core = root / "atlas/AtlasCore"; work = root / "build"
-    atlas = compile_mod("AtlasCore", core, API[:2] + API[3:] + MORE + LIBS, work=work); ropes = compile_mod("RopeWerks", mod, API + [atlas], work=work); maker = compile_mod("RopeOld", REPO / "tests/RopeOld", API + MORE + [atlas, ropes], work=work)
+    atlas = compile_mod("AtlasCore", core, API[:2] + API[3:] + MORE + LIBS, work=work); ropes = compile_mod("RopeWerks", mod, API + [MORE[1], atlas], work=work); maker = compile_mod("RopeOld", REPO / "tests/RopeOld", API + MORE + [atlas, ropes], work=work)
     for z, of, dll in zip(done, (core, mod, REPO / "tests/RopeOld"), (atlas, ropes, maker)): pack(z, of, dll)
     # Three ZIPs are all that anybody needs from here on. The sources are in the history.
     for d in ("ropes", "atlas", "build"): shutil.rmtree(root / d, ignore_errors=True)

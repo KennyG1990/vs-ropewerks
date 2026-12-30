@@ -26,7 +26,7 @@ namespace RopeWerks
     /// </summary>
     public sealed class CableBoxes
     {
-        sealed class Box { public BlockPos Pos; public bool Away, Gives, OneKind; public int Slots; public List<ItemStack> Has = new(), Owed = new(), Due = new(); }
+        sealed class Box { public BlockPos Pos; public bool Away, Gives, OneKind, Shut; public int Slots; public List<ItemStack> Has = new(), Owed = new(), Due = new(); }
         readonly ICoreServerAPI sapi; readonly Dictionary<BlockPos, Box> all = new();
         public CableBoxes(ICoreServerAPI api) => sapi = api;
 
@@ -46,17 +46,19 @@ namespace RopeWerks
         /// <summary>The box a post works with: behind a chute or on top of it, under the rope for a tipping post. What it was before, as long as nobody is near enough to see it. When there is one that it may not touch, it says why.</summary>
         public static BlockPos Find(IWorldAccessor world, BlockPos post, Cable line, double at, BlockPos before, out string why)
         {
-            var ba = world.BlockAccessor; why = null; if (ba.GetBlock(post) is not BlockCablePost kind) return before; bool Away(BlockPos c) => ba.GetChunkAtBlockPos(c) == null; BlockPos found = null, seen = null; bool Is(BlockPos c) { if (BoxAt(ba, c) is not { } box) return false; (found, seen) = (box.Pos.Copy(), c); return true; }
+            var ba = world.BlockAccessor; why = null; if (ba.GetBlock(post) is not BlockCablePost kind) return before; BlockPos found = null; bool Is(BlockPos c) { if (BoxAt(ba, c) is not { } box) return false; found = box.Pos.Copy(); return true; }
+            // A trunk can stand with one half in land that is away. Then nobody can tell whose half the other one is.
+            bool Away(BlockPos c) => ba.GetChunkAtBlockPos(c) == null || ba.GetBlock(c) is BlockMultiblock half && ba.GetChunkAtBlockPos(c.AddCopy(half.OffsetInv)) == null;
             if (!kind.Tips) foreach (var c in new[] { post.AddCopy(kind.Behind), post.UpCopy() }) { if (Away(c)) return before; if (found == null) Is(c); }
             else if (line != null)
             {
                 var over = line.Place(at, out _); int x = (int)Math.Floor(over.X), z = (int)Math.Floor(over.Z);
                 for (int y = (int)Math.Floor(over.Y - .5); y > over.Y - 8 && found == null; y--) { var c = new BlockPos(x, y, z, 0); if (Away(c)) return before; if (!Is(c) && ba.GetBlock(c).GetCollisionBoxes(ba, c) is { Length: > 0 }) break; }
             }
-            if (found == null) return null; why = !SameLand(world, post, found) ? "foreign" : !HasKey(world, post, found) || !HasKey(world, post, seen) ? "locked" : null; return why == null ? found : null;
+            if (found == null) return null; why = !SameLand(world, post, found) ? "foreign" : !HasKey(world, post, found) ? "locked" : null; return why == null ? found : null;
         }
 
-        /// <summary>A locked box only works with a post that the same player or the same group has reinforced. Otherwise a chute would open every lock.</summary>
+        /// <summary>A locked box only works with a post that the same player or the same group has reinforced. Otherwise a chute would open every lock. A trunk has its lock where the box itself is, never on its other half.</summary>
         static bool HasKey(IWorldAccessor world, BlockPos post, BlockPos box)
         {
             var locks = world.Api.ModLoader.GetModSystem<ModSystemBlockReinforcement>(); if (locks?.GetReinforcment(box) is not { Locked: true } theirs) return true; if (locks.GetReinforcment(post) is not { } ours) return false;
@@ -105,6 +107,8 @@ namespace RopeWerks
         {
             var b = Of(into); bool some = false;
             if (!b.Away) return Open(into) is { } box && Fill(box, goods);
+            // A trunk from a ruin only gives.
+            if (b.Shut) return false;
             foreach (var s in goods)
             {
                 if (b.OneKind && b.Has.Count > 0 && !b.Has[0].Equals(sapi.World, s, GlobalConstants.IgnoredStackAttributes)) continue; int n = s.StackSize; if (!Into(b.Has, s, b.Slots)) continue; some = true;
@@ -126,7 +130,7 @@ namespace RopeWerks
         /// <summary>What is in the real box now.</summary>
         void Look(Box b)
         {
-            b.Has.Clear(); (b.Gives, b.OneKind, b.Slots) = (false, false, 0); if (Open(b.Pos) is not { } box) return; var be = Ba.GetBlockEntity(b.Pos); b.Gives = box.GetAutoPullFromSlot(BlockFacing.DOWN) != null || box.Empty && be is not BlockEntityBarrel; b.OneKind = be is BlockEntityCrate;
+            b.Has.Clear(); (b.Gives, b.OneKind, b.Shut, b.Slots) = (false, false, false, 0); if (Open(b.Pos) is not { } box) return; var be = Ba.GetBlockEntity(b.Pos); b.Gives = box.GetAutoPullFromSlot(BlockFacing.DOWN) is { Empty: false } first ? first.CanTake() : box.Empty && be is not BlockEntityBarrel; b.Shut = box.PutLocked; b.OneKind = be is BlockEntityCrate;
             // What a barrel holds as a liquid has a slot of its own, and no goods go in there.
             var dry = box.Where(s => s is not ItemSlotLiquidOnly).ToList(); b.Slots = box is InventoryGeneric ? dry.Count : 0; foreach (var s in dry) if (!s.Empty) b.Has.Add(s.Itemstack.Clone());
         }

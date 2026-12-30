@@ -15,7 +15,7 @@ namespace RopeWerks
     {
         ICoreClientAPI capi; IClientNetworkChannel net; readonly Dictionary<Guid, Seen> lines = new(); MultiTextureMeshRef bucket, load, wheel; readonly Matrixf model = new(); RopeHint hint; (Guid Line, CableBucket Bucket) aimed; Seen planned; string plan = "";
         /// <summary>A line as it is drawn: how far it has gone round by our own clock, what a block of either side weighed when its rope was made, and a piece of rope for every span and wheel.</summary>
-        sealed class Seen { public Cable Line; public double Gone, There, Home; public List<(MeshRef Mesh, Vec3d At)> Rope; public int Skin; }
+        sealed class Seen { public Cable Line; public double Gone, There, Home; public List<(MeshRef Mesh, Vec3d At)> Rope; public int Skin; public long Made; }
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
         public override double ExecuteOrder() => .65;
@@ -82,7 +82,7 @@ namespace RopeWerks
             return (capi.Render.UploadMesh(m), o);
         }
 
-        /// <summary>Whether a rope hangs so differently by now that one would see it. Making it again takes the time of a frame.</summary>
+        /// <summary>Whether a rope hangs so differently by now that one would see it. Making it again takes the time of a frame, and on a loaded line every bucket that comes round moves it: once in two seconds is enough.</summary>
         static bool Moved(Cable l, double w, double was, bool back) { if (Math.Abs(w / was - 1) <= .03) return false; foreach (var p in l.Pieces) if (p.Back == back && Math.Abs(l.Sag(p, w) - l.Sag(p, was)) > .05) return true; return false; }
 
         public void OnRenderFrame(float dt, EnumRenderStage stage)
@@ -93,8 +93,8 @@ namespace RopeWerks
             {
                 var l = s.Line; s.Gone += l.Speed * dt; l.Gone += l.Speed * dt; s.Gone += (l.Gone - s.Gone) * Math.Min(1, dt * 2); var stands = l.Stands; if (l.Off(cam) > far) continue;
                 // Full buckets that change sides pull one rope down and let the other up.
-                l.Weigh(); double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && (Moved(l, w1, s.There, false) || Moved(l, w2, s.Home, true))) Forget(s);
-                if (s.Rope == null) { s.Rope = new(); (s.There, s.Home) = (w1, w2); var name = new AssetLocation(l.Texture); var tex = capi.BlockTextureAtlas[name]; if (tex != null || capi.BlockTextureAtlas.GetOrInsertTexture(name, out _, out tex)) { s.Skin = tex.atlasTextureId; foreach (var p in l.Pieces) s.Rope.Add(Tube(l, p, p.Back ? w2 : w1, tex)); } }
+                l.Weigh(); double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && capi.ElapsedMilliseconds - s.Made > 2000 && (Moved(l, w1, s.There, false) || Moved(l, w2, s.Home, true))) Forget(s);
+                if (s.Rope == null) { s.Rope = new(); s.Made = capi.ElapsedMilliseconds; (s.There, s.Home) = (w1, w2); var name = new AssetLocation(l.Texture); var tex = capi.BlockTextureAtlas[name]; if (tex != null || capi.BlockTextureAtlas.GetOrInsertTexture(name, out _, out tex)) { s.Skin = tex.atlasTextureId; foreach (var p in l.Pieces) s.Rope.Add(Tube(l, p, p.Back ? w2 : w1, tex)); } }
                 void Draw(object mesh, Vec3d at, double x, double y, double z, float turn)
                 {
                     if (mesh == null) return; var prog = render.PreparedStandardShader((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z)); model.Identity().Translate(at.X - cam.X, at.Y - cam.Y, at.Z - cam.Z); if (turn != 0) model.RotateY(turn); model.Translate(x, y, z);
