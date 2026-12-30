@@ -83,8 +83,8 @@ namespace RopeWerks
                 if (HookOps.HasToken(a.Note, HookOps.HookBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.HookBToken); b.Note = HookOps.AddToken(b.Note, HookOps.HookBToken); }
                 if (HookOps.HasToken(a.Note, HookOps.SpliceBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.SpliceBToken); b.Note = HookOps.AddToken(b.Note, HookOps.SpliceBToken); }
                 // Severed rope halves with a freshly cut/snapped loose end slip off sheaves/posts: clear orphaned guides cleanly.
-                if (a.Guides.Count > 0 && (a.A.Tie == RopeTie.Loose || a.B.Tie == RopeTie.Loose)) Atlas.ClearRopeGuides(a.Id);
-                if (b.Guides.Count > 0 && (b.A.Tie == RopeTie.Loose || b.B.Tie == RopeTie.Loose)) Atlas.ClearRopeGuides(b.Id);
+                if (a.Guides.Count > 0 && (a.A.Tie == RopeTie.Loose || a.B.Tie == RopeTie.Loose)) { Atlas.ClearRopeGuides(a.Id); a.Note = HookOps.RemoveToken(a.Note, Lashing.Token); }
+                if (b.Guides.Count > 0 && (b.A.Tie == RopeTie.Loose || b.B.Tie == RopeTie.Loose)) { Atlas.ClearRopeGuides(b.Id); b.Note = HookOps.RemoveToken(b.Note, Lashing.Token); }
                 // If RopeYard.Break is about to prune a < 0.6 b loose stump, recover any fitted lifting hook(s) on that stump.
                 void DropStumpHooks(IRope bit, Vec3d dropAt)
                 {
@@ -247,11 +247,20 @@ namespace RopeWerks
                     if (wantW > rope.Length) Atlas.SetRopeLength(id, wantW, rope.Full);
                     slot.Itemstack = null; slot.MarkDirty(); Sound(hookedClip ? "effect/latch" : "effect/ropestretch", at); return;
                 }
+                // Both knots on the same ship or sled, and something in between: the rope goes over it.
+                bool lashed = false;
+                if (rope.A.Tie == RopeTie.Body && end.Tie == RopeTie.Body && rope.A.BodyId == end.BodyId && rope.Guides.Count == 0 && fiber && Atlas.GetBody(end.BodyId) is { } under && Lashing.Over(Atlas, sapi.World.BlockAccessor, under, rope.A.At, end.At) is { Count: > 0 } bends)
+                {
+                    double way = 0; var last = rope.A.At; foreach (var (to, _) in bends) { way += last.DistanceTo(to); last = to; } way += last.DistanceTo(end.At);
+                    if (way > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), way.ToString("0.#")); return; }
+                    foreach (var (to, cell) in bends) Atlas.AddRopeGuide(id, new RopeGuide { At = RopeEnd.ToBody(end.BodyId, to, cell), Friction = .25, Turns = 0 });
+                    rope.Note = HookOps.AddToken(rope.Note, Lashing.Token); lashed = true;
+                }
                 double far = PathLength(rope, at, false);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return; }
                 double length = Math.Max(.5, Math.Min(rope.Full, far * 1.003 + .02));
                 // Led round a corner or under a hull the way is longer than it looks. Then it stays as long as it was pulled out.
-                if (rope.Tension > 60) length = Math.Max(length, rope.Length);
+                if (rope.Tension > 60 && !lashed) length = Math.Max(length, rope.Length);
                 end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, true) ? SplicedEfficiency : KnottedEfficiency;
                 if (rope.Guides.Count == 0 && Cloth(rope.A) != Cloth(end) && rope.A.Tie is RopeTie.World or RopeTie.Body && length < 24 && Where(rope.A) is { } low)
                 {
