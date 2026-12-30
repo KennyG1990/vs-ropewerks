@@ -553,10 +553,13 @@ namespace RopeWerks
                 if (r.Tension > 250) want = Math.Min(r.Full, Math.Max(want, r.Length + .25));
                 // What was hauled in behind a grapnel stays in, until it pulls harder than hands can hold.
                 if (grapnel) want = r.Tension > Pull && sapi.World.ElapsedMilliseconds - Of(r.Id).Hauled > 300 ? Math.Min(r.Full, r.Length + .25) : Math.Min(want, r.Length);
+                bool all = r.Length > r.Full - .05;           // before more is paid out: the pull is still the one of this length
                 if (want > r.Length + .05 || want < r.Length - 1.2 && r.Tension < 120) DrawIn(r.Id, want);
                 double holdLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, true), r.Spec.Chain);
-                // The rope ends in the hand, and that is in front of the body. Somebody who has turned their back to the knot has it all out sooner.
-                if (r.Tension < holdLimit || far < r.Full && PathLength(r, HandOf(who.Entity), false) < r.Full) continue;
+                // The rope ends in the hand, and that is in front of the body. Somebody who has turned their back to the knot has it all out sooner. Round a corner the straight way never gets as long as the rope: there the rope itself says that all of it is out.
+                if (r.Tension < holdLimit || !all && far < r.Full && PathLength(r, HandOf(who.Entity), false) < r.Full) { strained.Remove(r.Id); continue; }
+                // One jerk goes through the hand, for example when a ship rolls. It slips when it still pulls that hard a moment later.
+                if ((strained[r.Id] = strained.GetValueOrDefault(r.Id) + 1) < 3) continue; strained.Remove(r.Id);
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
             }
             foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>())
@@ -592,6 +595,7 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ what a hand does to a rope that hangs somewhere
 
+        readonly Dictionary<Guid, int> strained = new();
         readonly Dictionary<string, long> lastPull = new();
         /// <summary>What somebody is hauling on, and how long the rope was when they began.</summary>
         readonly Dictionary<string, (Guid Rope, double From, long At)> hauls = new();
@@ -811,6 +815,8 @@ namespace RopeWerks
                     break;
                 case RopeAct.CoilUp:
                     if (IsHarpoonRope(r) || ItemOf(r) is not { } item) return;
+                    // One cable less, and a bridge comes down under whoever stands on it.
+                    if (BridgeOf(r) != null) { Tell(by, "bridge-cable"); return; }
                     // Nobody coils up what somebody else holds in the hand.
                     if (HeldByOther(r, by)) { Tell(by, "held"); return; }
                     // Off its post, or unhook the fitted hook on a loose winch end, while keeping the line on the drum.
