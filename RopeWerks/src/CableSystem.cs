@@ -43,7 +43,7 @@ namespace RopeWerks
         /// <summary>What the server knows of a line besides: its posts, where a bucket would touch something, who gets to hear of it, and which buckets were filled or emptied since they last did.</summary>
         sealed class Run
         {
-            public Cable Line; public readonly List<Post> Posts = new(); public double Told; public int Check; public bool Whole, Search; public List<(double From, double To)> Blocked = new(), Finding = new(); public bool Dirty = true; public long News, Peek; public readonly HashSet<string> Hear = new(); public readonly HashSet<int> Changed = new();
+            public Cable Line; public readonly List<Post> Posts = new(); public double Told; public int Check; public bool Whole; public readonly HashSet<(int X, int Z)> Came = new(); public List<(double From, double To)> Blocked = new(), Finding = new(); public bool Dirty = true; public long News, Peek; public readonly HashSet<string> Hear = new(); public readonly HashSet<int> Changed = new();
         }
         /// <summary>A chute that fills or a post that tips, its place on the loop, and its box.</summary>
         sealed class Post { public BlockPos Pos, Box; public bool Tips; public double At; }
@@ -59,7 +59,7 @@ namespace RopeWerks
             sapi = api; boxes = new CableBoxes(api); if (RopeSystem.Rests(api)) return; net = api.Network.GetChannel("ropewerks").SetMessageHandler<CableDeed>(Do);
             api.Event.SaveGameLoaded += Load; api.Event.GameWorldSave += Save; api.Event.RegisterGameTickListener(Tick, Often);
             api.Event.DidPlaceBlock += (_, _, sel, _) => Changed(sel?.Position); api.Event.DidBreakBlock += (_, _, sel) => Changed(sel?.Position);
-            api.Event.ChunkColumnUnloaded += c => boxes.Leaves(c.X, c.Z); api.Event.ChunkColumnLoaded += (c, _) => { foreach (var r in lines.Values) if (Near(r.Line, new Vec3d((c.X << 5) + 16, 0, (c.Y << 5) + 16)) < 28) (r.Search, r.Peek) = (true, 0); };
+            api.Event.ChunkColumnUnloaded += c => boxes.Leaves(c.X, c.Z); api.Event.ChunkColumnLoaded += (c, _) => { foreach (var r in lines.Values) if (Near(r.Line, new Vec3d((c.X << 5) + 16, 0, (c.Y << 5) + 16)) < 28) r.Came.Add((c.X, c.Y)); };
             api.Event.PlayerNowPlaying += p => { foreach (var r in lines.Values) r.Hear.Remove(p.PlayerUID); }; api.Event.PlayerDisconnect += p => { foreach (var r in lines.Values) r.Hear.Remove(p.PlayerUID); };
         }
 
@@ -122,22 +122,23 @@ namespace RopeWerks
         /// <summary>Where a chute lets go of goods, or where a post takes hold of a bucket.</summary>
         static Vec3d Reach(BlockPos p) => p.ToVec3d().Add(.5, .5, .5);
 
-        void FindPosts(Run r)
+        /// <summary>Looks for posts along the whole line, or only where land has come back.</summary>
+        void FindPosts(Run r, HashSet<(int X, int Z)> only = null)
         {
-            r.Finding.Clear(); r.Check = 0; r.Whole = r.Search = false; var old = r.Posts.ToList(); r.Posts.Clear(); var ba = sapi.World.BlockAccessor; var line = r.Line; double w1 = line.Weight(false), w2 = line.Weight(true); var seen = new HashSet<BlockPos>();
+            if (only == null) { r.Finding.Clear(); r.Check = 0; r.Whole = false; } var old = r.Posts.ToList(); r.Posts.Clear(); var ba = sapi.World.BlockAccessor; var line = r.Line; double w1 = line.Weight(false), w2 = line.Weight(true); var seen = new HashSet<BlockPos>();
             foreach (var p in line.Pieces)
             {
                 double sag = line.Sag(p, p.Back ? w2 : w1); int n = Math.Max(2, (int)Math.Ceiling(p.Length)); for (int i = 0; i <= n; i++)
                 {
-                    var at = Cable.Place(p, p.Length * i / n, sag, out _); int bx = (int)Math.Floor(at.X), by = (int)Math.Floor(at.Y), bz = (int)Math.Floor(at.Z);
+                    var at = Cable.Place(p, p.Length * i / n, sag, out _); int bx = (int)Math.Floor(at.X), by = (int)Math.Floor(at.Y), bz = (int)Math.Floor(at.Z); if (only != null && !only.Contains((bx - 2 >> 5, bz - 2 >> 5)) && !only.Contains((bx + 2 >> 5, bz - 2 >> 5)) && !only.Contains((bx - 2 >> 5, bz + 2 >> 5)) && !only.Contains((bx + 2 >> 5, bz + 2 >> 5))) continue;
                     for (int x = bx - 2; x <= bx + 2; x++) for (int z = bz - 2; z <= bz + 2; z++) for (int y = by - 3; y <= by + 3; y++) { var c = new BlockPos(x, y, z, 0); if (seen.Contains(c) || ba.GetBlock(c) is not BlockCablePost post) continue; seen.Add(c); double u = line.Nearest(Reach(c), out _); var q = line.Place(u, out _); var to = Reach(c); double side = Math.Sqrt((q.X - to.X) * (q.X - to.X) + (q.Z - to.Z) * (q.Z - to.Z)); if (side > Beside || Math.Abs(q.Y - to.Y) > Above) continue; var was = old.FirstOrDefault(o => o.Pos.Equals(c)); var now = was ?? new Post { Pos = c }; (now.Tips, now.At) = (post.Tips, u); r.Posts.Add(now); }
                 }
             }
-            // A post in a chunk that is away has not gone.
-            foreach (var o in old) if (!r.Posts.Contains(o) && ba.GetChunkAtBlockPos(o.Pos) == null) { o.At = line.Nearest(Reach(o.Pos), out _); r.Posts.Add(o); } FindBoxes(r);
+            // A post in a chunk that is away has not gone, nor one where nobody looked.
+            foreach (var o in old) if (!r.Posts.Contains(o) && (ba.GetChunkAtBlockPos(o.Pos) == null || only != null && ba.GetBlock(o.Pos) is BlockCablePost)) { o.At = line.Nearest(Reach(o.Pos), out _); r.Posts.Add(o); } FindBoxes(r);
         }
 
-        void FindBoxes(Run r) { foreach (var p in r.Posts) if (sapi.World.BlockAccessor.GetChunkAtBlockPos(p.Pos) != null) p.Box = CableBoxes.Find(sapi.World, p.Pos, r.Line, p.At, p.Box, out _); }
+        void FindBoxes(Run r) { foreach (var p in r.Posts) if (sapi.World.BlockAccessor.GetChunkAtBlockPos(p.Pos) != null) { p.Box = CableBoxes.Find(sapi.World, p.Pos, r.Line, p.At, p.Box, out _); boxes.Know(p.Box); } }
 
         // ------------------------------------------------------------ who gets to hear of it
 
@@ -161,11 +162,12 @@ namespace RopeWerks
             if (now >= r.Peek)
             {
                 // Now and then: is anything of it missing, which boxes stand at its posts, who is near?
-                r.Peek = now + 2000; foreach (var s in line.Stands) if (Stands(sapi.World.BlockAccessor, CellOf(s)) == false) { StandGone(CellOf(s)); return; } if (r.Search) FindPosts(r); else FindBoxes(r); Listeners(r);
+                r.Peek = now + 2000; foreach (var s in line.Stands) if (Stands(sapi.World.BlockAccessor, CellOf(s)) == false) { StandGone(CellOf(s)); return; } if (r.Came.Count > 0) { FindPosts(r, r.Came); r.Came.Clear(); } else FindBoxes(r); Listeners(r);
             }
             // Where nobody is, what falls would be lost: there it parts when somebody comes.
             if ((line.Gear != 0 || r.Dirty) && line.Most(out int weak) > line.Breaks && line.Stands.Any(s => Stands(sapi.World.BlockAccessor, CellOf(s)) != null)) { Part(line, weak); return; } if (line.Gear != 0) Look(r);
-            var a = Shaft(line, 0); var b = Shaft(line, line.Stands.Length - 1); var shaft = a is { Joined: true } ? a : b is { Joined: true } ? b : null; bool near = a != null && b != null; if (shaft != null && line.DrivenAtScrew != (shaft == b)) { line.DrivenAtScrew = shaft == b; changed = true; }
+            // Of two shafts the one that turns.
+            var a = Shaft(line, 0); var b = Shaft(line, line.Stands.Length - 1); var shaft = a is { Joined: true } && (b is not { Joined: true } || a.Runs >= .02 || b.Runs < .02) ? a : b is { Joined: true } ? b : null; bool near = a != null && b != null; if (shaft != null && line.DrivenAtScrew != (shaft == b)) { line.DrivenAtScrew = shaft == b; changed = true; }
             foreach (var idle in new[] { a, b }) if (idle != null && idle != shaft) idle.Pull = 0;
             if (line.Gear == 0) { line.Speed = 0; if (shaft != null) shaft.Pull = 0; }
             else if (Touches(r) is { } at) { line.Speed = 0; stuck = $"ground {at.X:0} {at.Y:0} {at.Z:0}"; if (shaft != null) shaft.Pull = line.Holds(line.Gear) * .9; }
@@ -301,8 +303,16 @@ namespace RopeWerks
         void Load()
         {
             lines.Clear(); if (sapi.WorldManager.SaveGame.GetData(Key) is not { Length: > 0 } data) return; CableStore all;
-            try { all = SerializerUtil.Deserialize<CableStore>(data); } catch (Exception e) { sapi.WorldManager.SaveGame.StoreData(Key + ".unread", data); sapi.Logger.Error("[ropewerks] The cableways in this save cannot be read, and are kept as they are under " + Key + ".unread: " + e.Message); return; }
-            boxes.Load(all.Boxes); foreach (var line in all.Lines) if (line.Stands.Length > 1) { var r = lines[line.Id] = new Run { Line = line, Search = true }; foreach (var p in all.Posts.Where(p => p.Line == line.Id)) { var pos = new BlockPos(p.X, p.Y, p.Z, 0); r.Posts.Add(new Post { Pos = pos, Tips = p.Tips, At = line.Nearest(Reach(pos), out _), Box = p.Box is { Length: 3 } b ? new BlockPos(b[0], b[1], b[2], 0) : null }); } }
+            try { all = SerializerUtil.Deserialize<CableStore>(data); boxes.Load(all.Boxes); foreach (var line in all.Lines) Open(line, all); }
+            catch (Exception e)
+            {
+                lines.Clear(); boxes.Load(Array.Empty<CableBox>()); sapi.WorldManager.SaveGame.StoreData(Key + ".unread", data); sapi.Logger.Error("[ropewerks] The cableways in this save cannot be read, and are kept as they are under " + Key + ".unread: " + e.Message);
+            }
+        }
+
+        void Open(Cable line, CableStore all)
+        {
+            if (line.Stands.Length > 1) { var r = lines[line.Id] = new Run { Line = line }; foreach (var b in line.Buckets) Read(b.Goods); foreach (var p in all.Posts.Where(p => p.Line == line.Id)) { var pos = new BlockPos(p.X, p.Y, p.Z, 0); r.Posts.Add(new Post { Pos = pos, Tips = p.Tips, At = line.Nearest(Reach(pos), out _), Box = p.Box is { Length: 3 } b ? new BlockPos(b[0], b[1], b[2], 0) : null }); } }
         }
     }
 }
