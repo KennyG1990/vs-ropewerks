@@ -22,7 +22,7 @@ def age(v): n, _, pre = v.partition("-"); return [int(x) for x in n.split(".")],
 def compile_mod(name, root, refs, strict=False, work=None):
     WORK = work or globals()["WORK"]
     raw = info(root)["version"]; number = ".".join((raw.partition("-")[0].split(".") + ["0"] * 4)[:4]); src = root / "src" if (root / "src").exists() else root
-    out = WORK / "out" / name; dll = out / f"{name}.dll"; mark = out / "made-from"; seen = hashlib.sha256(f"{raw} {strict}".encode())
+    out = WORK / "out" / name; dll = out / f"{name}.dll"; mark = out / "made-from"; seen = hashlib.sha256(f"{raw} {strict} no-symbols".encode())
     for f in sorted(src.rglob("*.cs")) + [Path(r) for r in refs]: seen.update(str(f).encode()); seen.update(f.read_bytes())
     if dll.exists() and mark.exists() and mark.read_text() == seen.hexdigest(): return dll
     d = WORK / "obj" / name; d.mkdir(parents=True, exist_ok=True)
@@ -32,6 +32,7 @@ def compile_mod(name, root, refs, strict=False, work=None):
     <AssemblyName>{name}</AssemblyName><AssemblyVersion>{number}</AssemblyVersion><FileVersion>{number}</FileVersion><InformationalVersion>{raw}</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType>none</DebugType><DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
   <ItemGroup><Compile Include="{src}\\**\\*.cs" />{"".join(f'<Reference Include="{r}" Private="false" />' for r in refs)}</ItemGroup>
 </Project>""", "utf-8")
@@ -41,15 +42,23 @@ def compile_mod(name, root, refs, strict=False, work=None):
     return dll
 
 
+def tells(path):
+    """Which files in a ZIP name a folder of the computer it was built on. A compiler likes to write that into a DLL."""
+    here = {s for p in (REPO, REPO.parent, Path.home()) for s in (str(p), p.as_posix())}; marks = [m for s in here for m in (s.lower().encode(), s.lower().encode("utf-16-le"))]
+    with zipfile.ZipFile(path) as z: return [n for n in z.namelist() if any(m in z.read(n).lower() for m in marks)]
+
+
 def pack(to, root, dll):
-    to.parent.mkdir(parents=True, exist_ok=True)
+    """Whoever copies the ZIP meanwhile gets the old one or the new one, never half of one."""
+    to.parent.mkdir(parents=True, exist_ok=True); done, to = to, to.with_name(f"{to.name}.{os.getpid()}.part")
     with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(dll, dll.name); z.write(root / "modinfo.json", "modinfo.json")
         for f, name in ((root / "modicon.png", "modicon.png"), (root.parent / "LICENSE", "LICENSE.txt")):
             if f.exists(): z.write(f, name)
         for f in sorted((root / "assets").rglob("*")) if (root / "assets").exists() else ():
             if f.is_file(): z.write(f, f.relative_to(root).as_posix())
-    return to
+    if bad := tells(to): to.unlink(); sys.exit(f"{done.name} would name a folder of this computer: {', '.join(bad)}")
+    os.replace(to, done); return done
 
 
 def build():
