@@ -29,7 +29,7 @@ namespace RopeRobot
 
         public Guest(ICoreServerAPI sapi, string name, ItemStack holds = null)
         {
-            Body = new EntityPlayer { EntityId = 990000 + Guests.All.Count, World = sapi.World }; Bar = new InventoryGeneric(6, "hotbar-" + name, sapi); Bar[0].Itemstack = holds;
+            Body = new EntityPlayer { EntityId = 990000 + Guests.All.Count, World = sapi.World }; Body.LocalEyePos.Set(0, 1.7, 0); Bar = new InventoryGeneric(6, "hotbar-" + name, sapi); Bar[0].Itemstack = holds;
             var bag = Pretend.Of<IPlayerInventoryManager>(("get_ActiveHotbarSlot", _ => Bar[0]), ("get_OffhandHotbarSlot", _ => Bar[1]), ("GetOwnInventory", a => (string)a[0] == GlobalConstants.hotBarInvClassName ? Bar : null),
                 ("TryGiveItemstack", a => { var s = Bar.FirstOrDefault(x => x.Empty); if (s != null) s.Itemstack = (ItemStack)a[0]; return s != null; }));
             Player = new Mask(this, name, bag, Pretend.Of<IWorldPlayerData>(("get_CurrentGameMode", _ => EnumGameMode.Survival), ("get_PickingRange", _ => 4.5f)), Pretend.Of<IPlayerRole>(("get_PrivilegeLevel", _ => 0))); Guests.All[Body.EntityId] = this;

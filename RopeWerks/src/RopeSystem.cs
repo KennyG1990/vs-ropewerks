@@ -81,7 +81,7 @@ namespace RopeWerks
                         b.Note = string.IsNullOrEmpty(b.Note) ? hTok : hTok + ";" + b.Note;
                 }
                 // Winch drum, hookB and spliceB belong to original end B -> transfer to b; hookA and spliceA stay on a; freshly cut/snapped ends have no splice.
-                if (HookOps.HasToken(a.Note, WinchEntity.Mark)) { a.Note = HookOps.RemoveToken(a.Note, WinchEntity.Mark); b.Note = HookOps.AddToken(b.Note, WinchEntity.Mark); }
+                if (HookOps.HasToken(a.Note, WinchEntity.Mark)) { a.Note = HookOps.RemoveToken(a.Note, WinchEntity.Mark); b.Note = HookOps.AddToken(b.Note, WinchEntity.Mark); Falls(a); }
                 if (HookOps.HasToken(a.Note, HookOps.HookBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.HookBToken); b.Note = HookOps.AddToken(b.Note, HookOps.HookBToken); }
                 if (HookOps.HasToken(a.Note, HookOps.SpliceBToken)) { a.Note = HookOps.RemoveToken(a.Note, HookOps.SpliceBToken); b.Note = HookOps.AddToken(b.Note, HookOps.SpliceBToken); }
                 // Severed rope halves with a freshly cut/snapped loose end slip off sheaves/posts: clear orphaned guides cleanly.
@@ -392,7 +392,8 @@ namespace RopeWerks
                 {
                     d.Stood = Math.Abs(r.Length - d.Seen) < .002 ? d.Stood + dt : 0; d.Seen = r.Length; if (d.Held == 0 && !there && d.Stood <= 1) continue;
                     if (d.Held == 0) Atlas.DriveRope(id, new RopeDrive { Holds = d.By.Holds, OutAtMost = d.By.OutAtMost });
-                    d.Held = r.Tension > d.By.Holds ? dt : d.Held + dt; if (d.Held > Grip) LetBe(id); continue;
+                    // Whether it still slips shows in its length. How hard it pulls says nothing: the top of a tall chain carries the chain as well.
+                    d.Held = d.Stood > 0 ? d.Held + dt : dt; if (d.Held > Grip) LetBe(id); continue;
                 }
                 if (there) { LetBe(id); continue; }
                 if (Math.Abs(r.Length - d.Seen) > .001) { LetBe(id); continue; }          // somebody else had it in hand meanwhile
@@ -494,13 +495,17 @@ namespace RopeWerks
         /// <summary>All ropes as they were at most a twentieth of a second ago. Asking for them copies the whole list, and every ring would do that for itself.</summary>
         internal IReadOnlyCollection<IRope> Now { get; private set; } = Array.Empty<IRope>();
 
-        /// <summary>When somebody took an end from a winch. It has to come out of the drum first, and for that moment it pulls harder than it will.</summary>
-        readonly Dictionary<Guid, long> taken = new();
+        /// <summary>The end that somebody led away from a winch falls: the winch is gone, or the rope is cut between them.</summary>
+        internal void Falls(IRope r)
+        {
+            if (r.A.Tie != RopeTie.Hand) return; var who = (sapi.World.GetEntityById(r.A.EntityId) as EntityPlayer)?.Player as IServerPlayer;
+            Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (who != null) Forget(who, r.Id);
+        }
 
         void Hands(float dt)
         {
             Draw(dt);
-            if (apart.Count > 0) apart.RemoveWhere(id => Atlas.GetRope(id) == null); foreach (var (id, since) in taken) if (sapi.World.ElapsedMilliseconds > since + 700) taken.Remove(id);
+            if (apart.Count > 0) apart.RemoveWhere(id => Atlas.GetRope(id) == null);
             Now = Atlas.Ropes;
             foreach (var r in Now)
             {
@@ -509,8 +514,8 @@ namespace RopeWerks
                 {
                     var holder = (sapi.World.GetEntityById(r.A.EntityId) as EntityPlayer)?.Player as IServerPlayer;
                     double wHoldLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, false), r.Spec.Chain);
-                    if (holder != null && holder.Entity.Alive && ItemCoil.RopeOf(holder.InventoryManager.ActiveHotbarSlot?.Itemstack) == r.Id && (r.Tension < wHoldLimit || taken.TryGetValue(r.Id, out long at) && sapi.World.ElapsedMilliseconds < at + 700)) continue;
-                    taken.Remove(r.Id); bool torn = holder != null && r.Tension >= wHoldLimit; Atlas.ClearRopeGuides(r.Id); Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (holder != null) { Forget(holder, r.Id); if (torn) Tell(holder, "winch-slipped"); }
+                    if (holder != null && holder.Entity.Alive && ItemCoil.RopeOf(holder.InventoryManager.ActiveHotbarSlot?.Itemstack) == r.Id && r.Tension < wHoldLimit) continue;
+                    bool torn = holder != null && r.Tension >= wHoldLimit; Atlas.ClearRopeGuides(r.Id); Atlas.TieRope(r.Id, false, RopeEnd.Loose()); if (holder != null) { Forget(holder, r.Id); if (torn) Tell(holder, "winch-slipped"); }
                     continue;
                 }
                 if (r.B.Tie != RopeTie.Hand) continue;
@@ -548,6 +553,8 @@ namespace RopeWerks
             string head = semi >= 0 ? note.Substring(0, semi) : note;
             return head.StartsWith("fangforge:harpoon:", StringComparison.Ordinal) ? head : "";
         }
+        /// <summary>Where Atlas Core has the hand that holds a rope: in front of somebody, to the right, two thirds as high as the eyes.</summary>
+        Vec3d HandOf(Entity e) { var p = Atlas.PosInWorld(e); double s = Math.Sin(p.Yaw), c = Math.Cos(p.Yaw); return new(p.X + s * .4 - c * .28, p.Y + (e.LocalEyePos?.Y ?? 1.6) * .68, p.Z + c * .4 + s * .28); }
         static bool InHandOf(IRope r, IServerPlayer p) => (OnWinch(r) ? r.A : r.B) is { Tie: RopeTie.Hand } e && e.EntityId == p.Entity?.EntityId;
 
         /// <summary>The rest of a coil is only in the hand while its rope is.</summary>
@@ -713,12 +720,14 @@ namespace RopeWerks
                     if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
+                    // Only a short end hangs out of a winch. How far is it from the drum to the hand, and does as much come out?
+                    double reach = OnWinch(r) ? r.PointAt(r.Length).DistanceTo(HandOf(by.Entity)) : 0;
+                    if (reach > (WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 } ? r.Full : r.Length) + .3 && OnWinch(r)) { Tell(by, "winch-slipped"); return; }
+                    // As much comes off the drum as it takes to reach the hand, and some slack. Too short by a hand's breadth it would be tons, and an iron chain snaps.
+                    if (reach > r.Length - .3) Atlas.SetRopeLength(id, Math.Min(reach * 1.04 + .35, r.Full), r.Full);
                     bool splicedPicked = HookOps.HasSplice(r, m.EndB);
                     if (!m.EndB && !OnWinch(r)) Atlas.TurnRope(id);
                     slot.Itemstack = kind.Roll(r.Full, kind.StrandsOf(r), splicedPicked); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, id.ToString("N")); slot.MarkDirty();
-                    // From a winch on release comes as much rope as it takes to reach the hand. Only a short end hangs out of it, and it would be torn away again at once.
-                    if (OnWinch(r) && WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 }) { double reach = r.PointAt(r.Length).DistanceTo(Atlas.PosInWorld(by.Entity).XYZ.Add(0, 1.1, 0)) + .4; if (reach > r.Length) Atlas.SetRopeLength(id, Math.Min(reach, r.Full), r.Full); }
-                    if (OnWinch(r)) taken[id] = sapi.World.ElapsedMilliseconds;
                     Atlas.TieRope(id, !OnWinch(r), RopeEnd.InHand(by.Entity.EntityId));
                     break;
                 case RopeAct.HaulIn or RopeAct.LetOut:
