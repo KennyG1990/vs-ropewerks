@@ -14,7 +14,7 @@ OURS = ("ropewerks", "atlasphysics", "roperobot", "ropes")
 
 
 # How long each takes about, to share them out evenly.
-TAKES = dict(ring=45, bridge=45, lash=14, winch=12, haul=16, snug=16, tie=8, knot=8, shaft=14, cost=8, hook=5, cut=4, cable=20, ropeway=10, boxes=20, grapnel=20, restart=45, upgrade=50)
+TAKES = dict(ring=45, bridge=45, lash=14, winch=12, haul=16, snug=16, tie=8, knot=8, shaft=14, cost=8, hook=5, cut=4, cable=20, ropeway=10, boxes=20, grapnel=20, restart=45, upgrade=50, switch=70)
 
 
 def port(taken=set(), lock=threading.Lock()):
@@ -43,10 +43,11 @@ class Server:
         c.update(AdvertiseServer=False, VerifyPlayerAuth=False, Ip="127.0.0.1", Port=self.port, Upnp=False); c["WorldConfig"].update(WorldName="ropetest", PlayStyle="creativebuilding", WorldType="superflat"); p.write_text(json.dumps(c, indent=2), "utf-8")
         (self.data / "Mods").mkdir(exist_ok=True); [shutil.copyfile(z, self.data / "Mods" / z.name) for z in zips]
 
-    def run(self, parts, seconds):
+    def run(self, parts, seconds, **more):
         """Starts, does these parts, stops. Gives back what the log says."""
+        opt = {**self.opt, "env": {**self.opt["env"], **more}}
         log = self.data / "Logs/server-main.log"; log.unlink(missing_ok=True); read = lambda: log.read_text("utf-8-sig", "replace") if log.is_file() else ""
-        with (self.data / "console.txt").open("wb") as con: s = subprocess.Popen([*self.cmd, "--ip", "127.0.0.1", "--port", str(self.port)], **self.opt, stdin=subprocess.PIPE, stdout=con, stderr=subprocess.STDOUT)
+        with (self.data / "console.txt").open("wb") as con: s = subprocess.Popen([*self.cmd, "--ip", "127.0.0.1", "--port", str(self.port)], **opt, stdin=subprocess.PIPE, stdout=con, stderr=subprocess.STDOUT)
         def say(t): s.stdin.write((t + "\r\n").encode()); s.stdin.flush()
         def wait(t, sec):
             end = time.monotonic() + sec
@@ -110,16 +111,28 @@ def upgrade(zips, tag, keep, screen=threading.Lock()):
     return g, b
 
 
+def switch(zips, keep, screen=threading.Lock()):
+    """A world with the mod, the same one with the mod switched off, and with it once more."""
+    t0 = time.monotonic(); lines = []; server = Server(zips); g = b = 0; whole = False
+    try:
+        for part, more in (("before", {}), ("resting", dict(ROPE_RESTS="1")), ("after", {})):
+            if not b: x = judge(server.run([part], 300, **more), lines.append); g += x[0]; b += x[1]
+        whole = True
+    finally: server.leave(b or not whole, keep, lines.append)
+    with screen: print("\n".join([f"=== switched off and on again, {time.monotonic() - t0:.0f} s", *lines]), flush=True)
+    return g, b
+
+
 def main():
     a = argparse.ArgumentParser(); a.add_argument("parts", nargs="*", default=[]); a.add_argument("--repeat", type=int, default=1); a.add_argument("--keep", action="store_true"); a.add_argument("--zip", type=Path); a.add_argument("--from", dest="old", default="v0.1.0-rc.9"); a = a.parse_args()
     if unknown := set(a.parts) - TAKES.keys(): sys.exit(f"no such part: {', '.join(unknown)}. There are {', '.join(TAKES)}")
     zips = build.build(); jobs = room(); all_parts = sorted((a.parts or list(TAKES)) * a.repeat, key=lambda p: -TAKES[p]); shares = [[] for _ in range(min(jobs, len(all_parts)))]
     if a.zip: zips[1] = a.zip
-    ups = [p for p in all_parts if p == "upgrade"]; all_parts = [p for p in all_parts if p != "upgrade"]          # always by itself: another version runs there first
+    ups, offs = ([p for p in all_parts if p == name] for name in ("upgrade", "switch")); all_parts = [p for p in all_parts if p not in ("upgrade", "switch")]          # always by themselves: they start a server more than once
     for p in all_parts:                                  # the longest first, each to the server with the least to do. The same part twice needs a second world.
         if not (free := [s for s in shares if p not in s]): shares.append([]); free = shares[-1:]
         min(free, key=lambda s: sum(TAKES[q] for q in s)).append(p)
-    with ThreadPoolExecutor(jobs) as pool: said = list(pool.map(lambda s: one(s, zips, a.keep), [s for s in shares if s])) + [upgrade(zips, a.old, a.keep) for _ in ups]
+    with ThreadPoolExecutor(jobs) as pool: said = list(pool.map(lambda s: one(s, zips, a.keep), [s for s in shares if s])) + [upgrade(zips, a.old, a.keep) for _ in ups] + [switch(zips, a.keep) for _ in offs]
     good, bad = sum(g for g, _ in said), sum(b for _, b in said); print(f"{good} passed, {bad} failed, on {jobs} servers at a time"); sys.exit(1 if bad or not good else 0)
 
 
