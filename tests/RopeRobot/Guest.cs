@@ -19,10 +19,10 @@ namespace RopeRobot
         public static T Of<T>(params (string Name, System.Func<object[], object> Says)[] all) where T : class { var p = Create<T, Pretend>(); foreach (var (n, f) in all) ((Pretend)(object)p).says[n] = f; return p; }
     }
 
-    /// <summary>Somebody in survival who is not really there: a body, a hotbar, and what the mod has told them.</summary>
+    /// <summary>Somebody who is not really there: a body, a hotbar, and what the mod has told them.</summary>
     public sealed class Guest
     {
-        public readonly IServerPlayer Player; public readonly EntityPlayer Body; public readonly InventoryGeneric Bar; public readonly List<string> Told = new(); public bool Runs; public PlayerGroupMembership[] Groups = Array.Empty<PlayerGroupMembership>();
+        public readonly IServerPlayer Player; public readonly EntityPlayer Body; public readonly InventoryGeneric Bar; public readonly List<string> Told = new(); public bool Runs; public PlayerGroupMembership[] Groups = Array.Empty<PlayerGroupMembership>(); public EnumGameMode Mode = EnumGameMode.Survival;
         public ItemSlot Slot => Bar[0];
         /// <summary>Blocks of rope they have, all coils together, without one whose end is tied somewhere.</summary>
         public double Rope => Bar.Where(s => s.Itemstack?.Collectible is ItemCoil && ItemCoil.RopeOf(s.Itemstack) == null).Sum(s => ItemCoil.LengthOf(s.Itemstack));
@@ -33,7 +33,7 @@ namespace RopeRobot
             var bag = Pretend.Of<IPlayerInventoryManager>(("get_ActiveHotbarSlot", _ => Bar[0]), ("get_OffhandHotbarSlot", _ => Bar[1]), ("GetOwnInventory", a => (string)a[0] == GlobalConstants.hotBarInvClassName ? Bar : null),
                 // As the game does it: yes as soon as a part went in, and what did not stays in the stack.
                 ("TryGiveItemstack", a => { var s = (ItemStack)a[0]; bool some = false; foreach (var x in Bar.OrderBy(x => x.Empty)) { if (s.StackSize <= 0) break; if (x.Empty) { x.Itemstack = s.Clone(); s.StackSize = 0; some = true; } else if (x.Itemstack.Equals(sapi.World, s, GlobalConstants.IgnoredStackAttributes)) { int n = Math.Min(s.StackSize, s.Collectible.MaxStackSize - x.StackSize); if (n > 0) { x.Itemstack.StackSize += n; s.StackSize -= n; some = true; } } } return some; }));
-            Player = new Mask(this, name, bag, Pretend.Of<IWorldPlayerData>(("get_CurrentGameMode", _ => EnumGameMode.Survival), ("get_PickingRange", _ => 4.5f)), Pretend.Of<IPlayerRole>(("get_PrivilegeLevel", _ => 0))); Guests.All[Body.EntityId] = this;
+            Player = new Mask(this, name, bag, Pretend.Of<IWorldPlayerData>(("get_CurrentGameMode", _ => Mode), ("get_PickingRange", _ => 4.5f)), Pretend.Of<IPlayerRole>(("get_PrivilegeLevel", _ => 0))); Guests.All[Body.EntityId] = this;
         }
 
         /// <summary>The game's own player.</summary>
