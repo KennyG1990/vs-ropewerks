@@ -28,6 +28,8 @@ namespace RopeWerks
         public const string Free = "grapnelfree";
         /// <summary>How far below an edge the flukes still reach it, and how far the shank is from tip to eye.</summary>
         public const double Long = .55, Shank = .45, Side = .28;
+        /// <summary>So far from what it holds on to it is drawn.</summary>
+        const double Off = .04;
         /// <summary>How much of the pull has to press it into the edge.</summary>
         public const double Press = .15;
         public static bool Has(IRope r, bool endB) => r != null && HookOps.HasToken(r.Note, endB ? B : A);
@@ -58,12 +60,15 @@ namespace RopeWerks
                     {
                         const double near = .05; double x1 = c.X + q.X1, x2 = c.X + q.X2, y1 = c.Y + q.Y1, y2 = c.Y + q.Y2, z1 = c.Z + q.Z1, z2 = c.Z + q.Z2; if (p.X < x1 - near || p.X > x2 + near || p.Y < y1 - near || p.Y > y2 + near || p.Z < z1 - near || p.Z > z2 + near) continue;
                         // Below it, and pulled up: the rope runs over it.
-                        if (end.Y < y1 + near) { if (pull.Y < .3) continue; at = new Vec3d(end.X, y1 - .04, end.Z); cell = c; return true; }
+                        if (end.Y < y1 + near) { if (pull.Y < .3) continue; at = new Vec3d(end.X, y1 - Off, end.Z); cell = c; return true; }
                         double under = y2 - end.Y; if (under < .12 || under > Long) continue;
                         // Over the edge there has to be room for the rope.
-                        double ex = Math.Clamp(end.X, x1 - .04, x2 + .04), ez = Math.Clamp(end.Z, z1 - .04, z2 + .04); var over = new Vec3d(ex + (pull.X / Math.Max(1e-6, flat)) * .12, y2 + .12, ez + (pull.Z / Math.Max(1e-6, flat)) * .12); if (Full(look, over)) continue;
+                        double ex = Math.Clamp(end.X, x1 - Off, x2 + Off), ez = Math.Clamp(end.Z, z1 - Off, z2 + Off);
+                        // Where one block of a wall ends and the next goes on there is no corner to hold on to.
+                        if ((ex < x1 || ex > x2) && (ez < z1 || ez > z2)) { double ix = Math.Clamp(ex, x1 + .02, x2 - .02), iz = Math.Clamp(ez, z1 + .02, z2 - .02); if (Full(look, new Vec3d(ix, y2 - .1, ez))) ez = iz; else if (Full(look, new Vec3d(ex, y2 - .1, iz))) ex = ix; }
+                        var over = new Vec3d(ex + (pull.X / Math.Max(1e-6, flat)) * .12, y2 + .12, ez + (pull.Z / Math.Max(1e-6, flat)) * .12); if (Full(look, over)) continue;
                         // And it has to be in front, not beside: what would not hold it afterwards does not catch it either.
-                        var to = new Vec3d(ex, y2 + .04, ez); var into = Into(to, c, boxes); if (pull.X * into.X + pull.Y * into.Y + pull.Z * into.Z <= Press) continue; at = to; cell = c; return true;
+                        var to = new Vec3d(ex, y2 + Off, ez); if (!Presses(to, c, boxes, pull)) continue; at = to; cell = c; return true;
                     }
                 }
             }
@@ -71,7 +76,7 @@ namespace RopeWerks
             if (pull.Y > .5) foreach (var (dx, dz) in new[] { (-Side, 0d), (Side, 0d), (0d, -Side), (0d, Side) }) foreach (double s in new[] { .12, .25, .4 })
             {
                 var p = new Vec3d(end.X + dx, end.Y + s, end.Z + dz); var c = new BlockPos((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z), 0); var (block, boxes) = look(c); if (boxes == null || Bears(block) <= 0) continue;
-                foreach (var q in boxes) if (p.X > c.X + q.X1 && p.X < c.X + q.X2 && p.Z > c.Z + q.Z1 && p.Z < c.Z + q.Z2 && p.Y > c.Y + q.Y1 && p.Y < c.Y + q.Y2 && end.Y < c.Y + q.Y1 + .05) { at = new Vec3d(end.X, c.Y + q.Y1 - .04, end.Z); cell = c; return true; }
+                foreach (var q in boxes) if (p.X > c.X + q.X1 && p.X < c.X + q.X2 && p.Z > c.Z + q.Z1 && p.Z < c.Z + q.Z2 && p.Y > c.Y + q.Y1 && p.Y < c.Y + q.Y2 && end.Y < c.Y + q.Y1 + .05) { at = new Vec3d(end.X, c.Y + q.Y1 - Off, end.Z); cell = c; return true; }
             }
             return false;
         }
@@ -81,12 +86,26 @@ namespace RopeWerks
             var c = new BlockPos((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z), 0); double x = p.X - c.X, y = p.Y - c.Y, z = p.Z - c.Z; return look(c).Boxes?.Any(q => x > q.X1 + deep && x < q.X2 - deep && y > q.Y1 + deep && y < q.Y2 - deep && z > q.Z1 + deep && z < q.Z2 - deep) == true;
         }
 
-        /// <summary>Which way the edge is from the fluke: a pull that way presses it in, one the other way or straight up lifts it out. From below a branch it is up.</summary>
-        public static Vec3d Into(Vec3d at, BlockPos cell, Cuboidf[] boxes)
+        /// <summary>Whether a pull presses a fluke that sits there into what it sits on. Along the edge, away from it or straight up it does not.</summary>
+        public static bool Presses(Vec3d at, BlockPos cell, Cuboidf[] boxes, Vec3d pull)
         {
-            if (boxes is { Length: > 0 } && at.Y < cell.Y + boxes.Min(q => q.Y1) + .02) return new Vec3d(0, 1, 0); double x = cell.X + .5 - at.X, z = cell.Z + .5 - at.Z, l = Math.Sqrt(x * x + z * z); if (l < 1e-3) return new Vec3d(0, 1, 0);
-            // Across the edge it is behind, not towards the middle of the block.
-            return Math.Abs(x) > Math.Abs(z) ? new Vec3d(Math.Sign(x), 0, 0) : new Vec3d(0, 0, Math.Sign(z));
+            if (boxes != null) foreach (var q in boxes) if (q != null && Into(at, cell, q) is { } into && pull.X * into.X + pull.Y * into.Y + pull.Z * into.Z > Press) return true; return false;
+        }
+
+        /// <summary>Which way a pull presses it into this one box: up from below, across the edge from behind, whatever the box measures and wherever in its cell it stands. Nothing when it sits on another.</summary>
+        static Vec3d Into(Vec3d at, BlockPos cell, Cuboidf q)
+        {
+            double x1 = at.X - cell.X - q.X1, x2 = cell.X + q.X2 - at.X, z1 = at.Z - cell.Z - q.Z1, z2 = cell.Z + q.Z2 - at.Z, least = Math.Min(Math.Min(x1, x2), Math.Min(z1, z2)), y = at.Y - cell.Y;
+            if (Math.Abs(y - q.Y1 + Off) < .02 && least > -Long) return new Vec3d(0, 1, 0); if (Math.Abs(y - q.Y2 - Off) >= .02 || least < -Off - .02) return null;
+            // At a corner it is behind both sides.
+            double x = (x1 <= 0 ? 1 : 0) - (x2 <= 0 ? 1 : 0), z = (z1 <= 0 ? 1 : 0) - (z2 <= 0 ? 1 : 0); if (x == 0 && z == 0) (x, z) = least == x1 ? (1, 0) : least == x2 ? (-1, 0) : least == z1 ? (0, 1) : (0, -1); double l = Math.Sqrt(x * x + z * z); return new Vec3d(x / l, 0, z / l);
+        }
+
+        /// <summary>What stands there, as high as one sees it. For feet the game makes a fence higher than it looks.</summary>
+        public static Cuboidf[] Seen(IBlockAccessor ba, Block b, BlockPos at)
+        {
+            var boxes = b.Id == 0 ? null : b.GetCollisionBoxes(ba, at); if (boxes == null || !boxes.Any(q => q?.Y2 > 1) || b.GetSelectionBoxes(ba, at) is not { Length: > 0 } seen) return boxes;
+            float top = seen.Max(q => q?.Y2 ?? 0); return boxes.Where(q => q != null && q.Y1 < top).Select(q => q.Y2 > top ? new Cuboidf(q.X1, q.Y1, q.Z1, q.X2, top, q.Z2) : q).ToArray();
         }
     }
 
@@ -168,7 +187,7 @@ namespace RopeWerks
             var end = r.PointAt(endB ? r.Length : 0); var was = t.Was ?? end; t.Was = end; double went = end.DistanceTo(was); if (r.Tension < 20 && (e.Tie != RopeTie.Loose || went < .004)) return; var on = r.PointAt(endB ? Math.Max(0, r.Length - .6) : Math.Min(r.Length, .6)); var pull = on - end; double l = pull.Length(); if (l < .05) return; pull = pull * (1 / l);
             // A light rope that slides along hardly pulls. It is enough that the grapnel comes along behind it.
             if (r.Tension < 20 && (end.X - was.X) * pull.X + (end.Y - was.Y) * pull.Y + (end.Z - was.Z) * pull.Z < went * .3) return;
-            (Block, Cuboidf[]) World(BlockPos c) { var b = sapi.World.BlockAccessor.GetBlock(c); return (b, b.Id == 0 ? null : b.GetCollisionBoxes(sapi.World.BlockAccessor, c)); } (Block, Cuboidf[]) Ship(Guid id, BlockPos c) => Atlas.LivePos(id, c.X, c.Y, c.Z) is { } live ? World(live) : (null, null);
+            (Block, Cuboidf[]) World(BlockPos c) { var b = sapi.World.BlockAccessor.GetBlock(c); return (b, Fluke.Seen(sapi.World.BlockAccessor, b, c)); } (Block, Cuboidf[]) Ship(Guid id, BlockPos c) => Atlas.LivePos(id, c.X, c.Y, c.Z) is { } live ? World(live) : (null, null);
             if (e.Tie == RopeTie.Loose)
             {
                 if (Fluke.Bites(World, end, pull, out var at, out var cell))
@@ -179,9 +198,9 @@ namespace RopeWerks
                 foreach (var body in Atlas.GetAllBodies()) if (body.Position.DistanceTo(end) < body.BoundingRadius + 2 && Fluke.Bites(c => Ship(body.Id, c), body.WorldToLocal(end), body.DirectionToLocal(pull), out at, out cell)) { Hold(RopeEnd.ToBody(body.Id, at, cell)); return; }
                 return;
             }
-            if (e.Cell == null) return; var here = e.Tie == RopeTie.Body ? Ship(e.BodyId, e.Cell) : World(e.Cell); if (here.Item1 == null) return; var into = Fluke.Into(e.At, e.Cell, here.Item2); if (e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } ship) into = ship.DirectionToWorld(into);
+            if (e.Cell == null) return; var here = e.Tie == RopeTie.Body ? Ship(e.BodyId, e.Cell) : World(e.Cell); if (here.Item1 == null) return; var way = e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } ship ? ship.DirectionToLocal(pull) : pull;
             // Pressed into the edge it holds. Pulled up or away from it, or too hard for what it is made of, it comes out.
-            if (pull.X * into.X + pull.Y * into.Y + pull.Z * into.Z > Fluke.Press && r.Tension < Fluke.Bears(here.Item1)) return;
+            if (Fluke.Presses(e.At, e.Cell, here.Item2, way) && r.Tension < Fluke.Bears(here.Item1)) return;
             Free(r, endB, .7); Sound("effect/ropestretch", end, 24); if (Thrower(r) is { } by) Tell(by, "grapnel-slips");
             void Hold(RopeEnd to) { Atlas.TieRope(r.Id, endB, to); Sound("effect/latch", end, 32); if (Thrower(r) is { } by && by.ConnectionState == EnumClientState.Playing) sapi.SendIngameDiscovery(by, "ropewerks-grapnel-holds", Lang.GetL(by.LanguageCode, "ropewerks:grapnel-holds")); }
         }

@@ -33,7 +33,9 @@ namespace RopeWerks
         IBlockAccessor Ba => sapi.World.BlockAccessor;
         bool Loaded(BlockPos p) => Ba.GetChunkAtBlockPos(p) != null;
         /// <summary>What is in there, if goods may go in and out of it by themselves: nobody opens a barrel that is sealed.</summary>
-        InventoryBase Open(BlockPos p) => Ba.GetBlockEntity(p) is IBlockEntityContainer box and not BlockEntityBarrel { Sealed: true } ? box.Inventory as InventoryBase : null;
+        InventoryBase Open(BlockPos p) => BoxAt(Ba, p) is IBlockEntityContainer box and not BlockEntityBarrel { Sealed: true } ? box.Inventory as InventoryBase : null;
+        /// <summary>The box that a place belongs to: a trunk stands on two places and is one box. A chest that holds a share for every player is none, for nothing ever leaves it.</summary>
+        public static BlockEntity BoxAt(IBlockAccessor ba, BlockPos p) => ba.GetBlock(p) is { Id: not 0 } b && b.GetBlockEntity<BlockEntity>(p) is { } be && be is IBlockEntityContainer { Inventory: not InventoryPerPlayer } ? be : null;
         Box Of(BlockPos p) { if (!all.TryGetValue(p, out var b)) { b = all[p.Copy()] = new Box { Pos = p.Copy() }; if (Loaded(p)) Look(b); else b.Away = true; } return b; }
 
         /// <summary>A post works with this box. It goes into the book while somebody is near enough to see it, or nobody would know later what is in it and what fits.</summary>
@@ -41,17 +43,24 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ which box
 
-        /// <summary>The box a post works with: behind a chute or on top of it, under the rope for a tipping post. What it was before, as long as nobody is near enough to see it.</summary>
-        public static BlockPos Find(IWorldAccessor world, BlockPos post, Cable line, double at, BlockPos before, out bool foreign)
+        /// <summary>The box a post works with: behind a chute or on top of it, under the rope for a tipping post. What it was before, as long as nobody is near enough to see it. When there is one that it may not touch, it says why.</summary>
+        public static BlockPos Find(IWorldAccessor world, BlockPos post, Cable line, double at, BlockPos before, out string why)
         {
-            var ba = world.BlockAccessor; foreign = false; if (ba.GetBlock(post) is not BlockCablePost kind) return before; bool Away(BlockPos c) => ba.GetChunkAtBlockPos(c) == null; bool Is(BlockPos c) => ba.GetBlockEntity(c) is IBlockEntityContainer; BlockPos found = null;
-            if (!kind.Tips) foreach (var c in new[] { post.AddCopy(kind.Behind), post.UpCopy() }) { if (Away(c)) return before; if (found == null && Is(c)) found = c; }
+            var ba = world.BlockAccessor; why = null; if (ba.GetBlock(post) is not BlockCablePost kind) return before; bool Away(BlockPos c) => ba.GetChunkAtBlockPos(c) == null; BlockPos found = null, seen = null; bool Is(BlockPos c) { if (BoxAt(ba, c) is not { } box) return false; (found, seen) = (box.Pos.Copy(), c); return true; }
+            if (!kind.Tips) foreach (var c in new[] { post.AddCopy(kind.Behind), post.UpCopy() }) { if (Away(c)) return before; if (found == null) Is(c); }
             else if (line != null)
             {
                 var over = line.Place(at, out _); int x = (int)Math.Floor(over.X), z = (int)Math.Floor(over.Z);
-                for (int y = (int)Math.Floor(over.Y - .5); y > over.Y - 8 && found == null; y--) { var c = new BlockPos(x, y, z, 0); if (Away(c)) return before; if (Is(c)) found = c; else if (ba.GetBlock(c).GetCollisionBoxes(ba, c) is { Length: > 0 }) break; }
+                for (int y = (int)Math.Floor(over.Y - .5); y > over.Y - 8 && found == null; y--) { var c = new BlockPos(x, y, z, 0); if (Away(c)) return before; if (!Is(c) && ba.GetBlock(c).GetCollisionBoxes(ba, c) is { Length: > 0 }) break; }
             }
-            if (found != null && !SameLand(world, post, found)) { foreign = true; return null; } return found;
+            if (found == null) return null; why = !SameLand(world, post, found) ? "foreign" : !HasKey(world, post, found) || !HasKey(world, post, seen) ? "locked" : null; return why == null ? found : null;
+        }
+
+        /// <summary>A locked box only works with a post that the same player or the same group has reinforced. Otherwise a chute would open every lock.</summary>
+        static bool HasKey(IWorldAccessor world, BlockPos post, BlockPos box)
+        {
+            var locks = world.Api.ModLoader.GetModSystem<ModSystemBlockReinforcement>(); if (locks?.GetReinforcment(box) is not { Locked: true } theirs) return true; if (locks.GetReinforcment(post) is not { } ours) return false;
+            return theirs.GroupUid != 0 ? ours.GroupUid == theirs.GroupUid : !string.IsNullOrEmpty(theirs.PlayerUID) && ours.PlayerUID == theirs.PlayerUID;
         }
 
         /// <summary>A box on somebody's land only works with posts on the same land: whoever built those was allowed to be there.</summary>
@@ -79,7 +88,7 @@ namespace RopeWerks
             if (!b.Away)
             {
                 if (Open(from) is not { } box) return false;
-                for (int k = 0; k <= box.Count; k++) { if (box.GetAutoPullFromSlot(BlockFacing.DOWN) is not { Empty: false } slot) break; int n = slot.StackSize; var one = slot.Itemstack.Clone(); if (!Into(goods, one, slots)) break; slot.TakeOut(n - one.StackSize); slot.MarkDirty(); some = true; if (one.StackSize > 0) break; } return some;
+                for (int k = 0; k <= box.Count; k++) { if (box.GetAutoPullFromSlot(BlockFacing.DOWN) is not { Empty: false } slot || !slot.CanTake()) break; int n = slot.StackSize; var one = slot.Itemstack.Clone(); if (!Into(goods, one, slots)) break; slot.TakeOut(n - one.StackSize); slot.MarkDirty(); some = true; if (one.StackSize > 0) break; } return some;
             }
             if (b.Gives) while (b.Has.Count > 0)
             {
@@ -117,8 +126,9 @@ namespace RopeWerks
         /// <summary>What is in the real box now.</summary>
         void Look(Box b)
         {
-            b.Has.Clear(); (b.Gives, b.OneKind, b.Slots) = (false, false, 0); if (Open(b.Pos) is not { } box) return; b.Gives = box.GetAutoPullFromSlot(BlockFacing.DOWN) != null || box.Empty; b.OneKind = Ba.GetBlockEntity(b.Pos) is BlockEntityCrate; b.Slots = box is InventoryGeneric ? box.Count : 0;
-            foreach (var s in box) if (!s.Empty) b.Has.Add(s.Itemstack.Clone());
+            b.Has.Clear(); (b.Gives, b.OneKind, b.Slots) = (false, false, 0); if (Open(b.Pos) is not { } box) return; var be = Ba.GetBlockEntity(b.Pos); b.Gives = box.GetAutoPullFromSlot(BlockFacing.DOWN) != null || box.Empty && be is not BlockEntityBarrel; b.OneKind = be is BlockEntityCrate;
+            // What a barrel holds as a liquid has a slot of its own, and no goods go in there.
+            var dry = box.Where(s => s is not ItemSlotLiquidOnly).ToList(); b.Slots = box is InventoryGeneric ? dry.Count : 0; foreach (var s in dry) if (!s.Empty) b.Has.Add(s.Itemstack.Clone());
         }
 
         /// <summary>A column of chunks is about to go. This is the last look into its boxes.</summary>

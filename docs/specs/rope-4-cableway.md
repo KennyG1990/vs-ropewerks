@@ -42,9 +42,13 @@ A line runs on when nobody is near. What was in the box at the chute goes across
 
 **One book for each box, not for each post.** What was in a box when its land was put away, what was taken since and what arrived is written down once for the box, however many chutes and lines share it, and it stays written down when the line is gone. The box gets it before anybody can open it. With a book for each chute, two chutes hand out the same goods twice.
 
-**Land.** A post works with a box on somebody's land only when it stands on land of the same owner. Otherwise it says so.
+**Land.** A post works with a box on somebody's land only when it stands on land of the same owner. Otherwise it says so. Whoever takes a line down by hand gets all that hangs on it, so both of its wheels have to be theirs to use.
+
+**Locks.** A locked box works only with a post that the same player or the same group has reinforced. Otherwise a chute would open every lock. A chest that holds a share for every player lets nothing out and takes nothing in.
 
 **What falls, falls where somebody is.** A line that comes down with its other end out of sight drops rope and buckets where it broke. Things that fall onto land that is put away are not saved by the game.
+
+**A server that is killed** goes back to its last save. Land that was put away since then was saved by itself, so what moved between the two can be missing or be there twice. A server that is stopped in the usual way loses nothing.
 
 ## Order
 
@@ -63,7 +67,10 @@ A ticked box was measured on a real server, with the number behind it.
 - [x] What the shaft has to give is what the sum by hand says: 5,326 N uphill, 390 level, and 4,541 the other way downhill. There the line keeps itself going.
 - [x] Too heavy uphill it slips at the wheel. A bucket that would touch the ground stops the line, and it says where. Far too heavy, the rope parts and lies there, all of it.
 - [x] With nobody near it goes on delivering, also to a box where no bucket ever was.
-- [x] Nothing is lost or doubled: over a restart, a line taken down, a full bag, a wheel that somebody breaks, two chutes at one box. (`cable`, `boxes`, `restart`)
+- [x] Nothing is lost or doubled: over a restart in the usual way, a line taken down, a full bag, a wheel that somebody breaks, two chutes at one box. (`cable`, `boxes`, `restart`)
 - [ ] A full box takes what fits and not one piece more. (`boxes`)
+- [ ] What boxes are due and owe goes through a save. (`boxes`)
+- [ ] A stranger gets no line from the wheel that stands on free land, and no goods out of a locked box. (`cable`, `boxes`)
+- [ ] A wall that was built while the lever held the line is seen before it starts. (`cable`)
 - [x] Ten lines with twenty buckets each take 0.026 ms a tick.
 - [ ] Played in the real game in survival: built, filled, driven by a windmill, with pictures.
