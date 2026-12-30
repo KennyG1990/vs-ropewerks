@@ -50,7 +50,7 @@ namespace RopeWerks
             if (RopeSystem.Rests(world.Api) || !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return false; if (CableLaying.Click(world, by, sel.Position, true)) return true;
             if (world.Side == EnumAppSide.Client) return world.Api.ModLoader.GetModSystem<CableView>()?.LineAt(sel.Position) != null; var system = world.Api.ModLoader.GetModSystem<CableSystem>(); if (system.LineAt(sel.Position) is not { } line) return false; var c = by.Entity.Controls; bool shift = c.ShiftKey || c.Sneak;
             if (c.CtrlKey) { system.Fetch(line, (IServerPlayer)by); return true; }
-            if (sel.SelectionBoxIndex == Screw) { if (!system.MayRun(line, (IServerPlayer)by)) return true; system.Screw(line, line.Notch + (shift ? -1 : 1)); world.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), sel.Position.X + .5, sel.Position.Y + .5, sel.Position.Z + .5); return true; }
+            if (sel.SelectionBoxIndex == Screw) { system.Screw(line, line.Notch + (shift ? -1 : 1)); world.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), sel.Position.X + .5, sel.Position.Y + .5, sel.Position.Z + .5); return true; }
             system.Lever(line, line.Gear != 0 ? 0 : shift ? -1 : 1); world.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), sel.Position.X + .5, sel.Position.Y + .5, sel.Position.Z + .5); return true;
         }
 
@@ -123,10 +123,7 @@ namespace RopeWerks
         /// <summary>A chute turns its back to the box it was put on or stands beside, a tipping post its arm to the rope. Otherwise both look the way their builder looks.</summary>
         public override bool TryPlaceBlock(IWorldAccessor world, IPlayer by, ItemStack stack, BlockSelection sel, ref string failure)
         {
-            if (!CanPlaceBlock(world, by, sel, ref failure)) return false; var at = sel.Position;
-            // Under somebody's line a post would empty every bucket that comes by.
-            if (by is IServerPlayer who && world.Api.ModLoader.GetModSystem<CableSystem>() is { } system && system.Lines.Any(l => l.Nearest(at.ToVec3d().Add(.5, .5, .5), out double away) >= 0 && away < 4 && !system.MayTouch(l, who, at))) { failure = "__ignore__"; return false; }
-            bool Box(BlockFacing f) => CableBoxes.BoxAt(world.BlockAccessor, at.AddCopy(f)) != null; BlockFacing side = null;
+            if (!CanPlaceBlock(world, by, sel, ref failure)) return false; var at = sel.Position; bool Box(BlockFacing f) => CableBoxes.BoxAt(world.BlockAccessor, at.AddCopy(f)) != null; BlockFacing side = null;
             if (!Tips) side = sel.Face.IsHorizontal && Box(sel.Face.Opposite) ? sel.Face.Opposite : BlockFacing.HORIZONTALS.FirstOrDefault(Box);
             else
             {
