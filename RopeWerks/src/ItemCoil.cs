@@ -71,6 +71,12 @@ namespace RopeWerks
                 var controls = byEntity.Controls; if (controls.CtrlKey || controls.Sprint && !controls.TriesToMove) { if (api is ICoreServerAPI) api.ModLoader.GetModSystem<RopeSystem>().ShakeGrapnel((IServerPlayer)player, slot); return; }
                 if (blockSel == null || out1.A.Tie == RopeTie.Loose || !InReach(byEntity, blockSel)) { byEntity.Attributes.SetInt("ropeaim", 4); return; }
             }
+            // The rope of a cableway is on its way to the other wheel. A click just beside a saddle does not tie it to the post below. With Shift it is tied all the same, and the way is forgotten.
+            if (!held && (blockSel != null || entitySel != null) && CableLaying.Of(slot.Itemstack).Count > 0)
+            {
+                if (!byEntity.Controls.ShiftKey && !byEntity.Controls.Sneak) { byEntity.Attributes.SetInt("ropeaim", 0); (api as ICoreClientAPI)?.TriggerIngameError(this, "cable-beside", Lang.Get("ropewerks:cable-beside")); return; }
+                slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.MarkDirty();
+            }
             if (!held && !Ladder && ItemGrapnel.In(player)) { byEntity.Attributes.SetInt("ropeaim", blockSel != null && InReach(byEntity, blockSel) ? 3 : 1); byEntity.StartAnimation("aim"); return; }
             if (!Ladder && entitySel?.Entity is { Alive: true } target && !(target is EntityPlayer) && !(held && byEntity.Controls.Sneak)
                 && (target.WatchedAttributes.GetBool("atlasHarnessed") || blockSel == null))

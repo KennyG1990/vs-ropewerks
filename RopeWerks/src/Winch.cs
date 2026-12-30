@@ -235,6 +235,10 @@ namespace RopeWerks
         RopeDrive free; static RopeDrive Free(IRope r, RopeDrive was, double lets) { double own = r.Spec.KgPerBlock * 9.81 * 1.1; lets = Math.Min(lets, 60); return was != null && was.OutAtMost == lets && Math.Abs(was.HoldsPerBlock - own) < 1e-6 ? was : new() { Holds = Loose, HoldsPerBlock = own, OutAtMost = lets }; }
         static readonly RopeDrive stopped = new() { Holds = BrakeHolds }, caught = new() { Holds = BrakeHolds, OutAtMost = 0 }, slow = new() { Holds = Loose, OutAtMost = Slow }, wound = new() { Holds = Loose, OutAtMost = 0, Pulls = Crank, InAtMost = CrankSpeed, Power = CrankPower };
 
+        /// <summary>An empty lifting hook pulls its rope off a loose drum until it lies on something. The rope is reckoned without the hook, so its own weight does it here, and only as long as it hangs straight.</summary>
+        static readonly RopeDrive[] light = Lets.Select(l => new RopeDrive { OutAtMost = Math.Min(l, 60) }).ToArray(); static readonly RopeDrive lightSlow = new() { OutAtMost = Slow };
+        bool Empty(IRope r) => r.A.Tie == RopeTie.Loose && r.Length < r.Full - .01 && HookOps.HasHook(r, false) && Apart(r) > r.Length - .3 && HookOps.CountHookedToRope(atlas, r.Id, false) == 0;
+
         /// <summary>Somebody on their feet walks off with the end. The brake is for what hangs on the rope, not for them.</summary>
         bool Walked(IRope r) => r.A.Tie == RopeTie.Hand && Api.World.GetEntityById(r.A.EntityId) is { } who && (who.OnGround || r.Tension < 300);
 
@@ -365,7 +369,7 @@ namespace RopeWerks
             }
 
             bool held = heldUntil > Api.World.ElapsedMilliseconds; if (heldUntil != 0 && !held) { heldUntil = 0; Braked = true; MarkDirty(); }
-            atlas.DriveRope(r.Id, held ? paying ? slow : wound : Braked ? stopped : free = Free(r, free, Walked(r) ? 60 : Lets[Notch]));
+            atlas.DriveRope(r.Id, held ? paying ? Empty(r) ? lightSlow : slow : wound : Braked ? stopped : Empty(r) ? light[Notch] : free = Free(r, free, Walked(r) ? 60 : Lets[Notch]));
             Creak(r);
         }
         void Creak(IRope r) { if (Math.Abs(r.Length - lastOut) > .45) { lastOut = r.Length; Sound("effect/woodswitch", 12); } }

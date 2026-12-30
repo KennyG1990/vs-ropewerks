@@ -177,6 +177,7 @@
 	"cable-second-wheel": "A line ends at a second cable wheel.",
 	"cable-again": "You took the end of the rope off again.",
 	"cable-has-it": "The rope lies on this one already.",
+	"cable-beside": "This rope is on its way to the other wheel. Click a saddle or a wheel. With Shift it is tied here instead.",
 	"cable-steep": "Two stands of a line need two blocks between them, measured level.",
 	"cable-most": "A line goes over {0} stands at most. The next one has to be a wheel.",
 	"cable-far": "It does not start while its other wheel is too far away from everybody.",

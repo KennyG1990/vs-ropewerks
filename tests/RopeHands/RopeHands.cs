@@ -104,6 +104,8 @@ namespace RopeHands
         Vec3d At(double x, double up, double z) => new(x0 + x, y0 + up, z0 + z);
         BlockPos P(int x, int up, int z) => new(x0 + x, y0 + up, z0 + z, 0);
         static T Is<T>(BlockPos p) where T : BlockEntity => Yard.Sapi.World.BlockAccessor.GetBlockEntity(p) as T;
+        /// <summary>The game's test rotor stands at three of ten when it is set down, and that is too weak for a stone.</summary>
+        static void Strong(BlockPos rotor) { var b = Yard.Sapi.World.BlockAccessor.GetBlockEntity(rotor).Behaviors.First(q => q.GetType().Name == "BEBehaviorMPCreativeRotor"); HarmonyLib.AccessTools.Field(b.GetType(), "powerSetting").SetValue(b, 10); }
         void Set(string code, int x, int up, int z) => Yard.Sapi.World.BlockAccessor.SetBlock(Yard.Id(code), P(x, up, z));
         void Set(string code, int xa, int xb, int ya, int yb, int za, int zb) { int id = Yard.Id(code); var ba = Yard.Sapi.World.GetBlockAccessorBulkUpdate(true, true); for (int x = xa; x <= xb; x++) for (int y = ya; y <= yb; y++) for (int z = za; z <= zb; z++) ba.SetBlock(id, P(x, y, z)); ba.Commit(); }
         /// <summary>Has the server do something, in its own time.</summary>
