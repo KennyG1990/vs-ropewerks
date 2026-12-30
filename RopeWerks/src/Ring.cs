@@ -432,6 +432,9 @@ namespace RopeWerks
             return false;
         }
 
+        /// <summary>Whether somebody is in a group that this player is in now, on the server or away.</summary>
+        public static bool SameGroup(ICoreAPI api, IServerPlayer by, string uid) => (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(uid)?.PlayerGroupMemberships is { } theirs && by?.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid));
+
         /// <summary>
         /// Aboard no land claim says whose a load is. The rings on it do: whoever bolted one of them on may let it go, and so may their group. What nobody owns is everybody's.
         /// An anchor says whose the anchor is, and nothing about the cargo it stands beside.
@@ -444,8 +447,7 @@ namespace RopeWerks
                 if (atlas.LivePos(ship.Id, c.X, c.Y, c.Z) is not { } at) continue;
                 string owner = api.World.BlockAccessor.GetBlockEntity(at) switch { RingEntity r => r.OwnerUid, AnchorEntity a when !cargo => a.OwnerUid, _ => null };
                 if (string.IsNullOrEmpty(owner)) continue; if (owner == by.PlayerUID) return true; owned = true;
-                var theirs = (api as ICoreServerAPI)?.PlayerData?.GetPlayerDataByUid(owner)?.PlayerGroupMemberships;
-                if (theirs != null && by.Groups != null && by.Groups.Any(g => theirs.ContainsKey(g.GroupUid))) return true;
+                if (SameGroup(api, by, owner)) return true;
             }
             return !owned;
         }
