@@ -452,8 +452,11 @@ namespace RopeWerks
             return by != null ? sapi.World.Claims.TryAccess(by, land, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(land) is not { Length: > 0 };
         }
 
-        /// <summary>Whether somebody readied this sled or cart or drove it last, or owns this ship, alone or with their group. SledWerks and Horizons &amp; Hulls write that on it, and nothing else is needed from them.</summary>
-        bool TheirSled(IServerPlayer by, ISubGridBody sled) => by != null && (Drivers(sled).Contains(by.PlayerUID) || ShipOwner(sled) is { } ship && (ship.Uid == by.PlayerUID || Friends(by, ship.Uid, ship.Crew)));
+        /// <summary>
+        /// Whether somebody readied this sled or cart or drove it last, or owns this ship, alone or with their group. SledWerks and Horizons &amp; Hulls write that on it, and nothing else is needed from them.
+        /// On a ship with an owner the last driver has no say: they may have sat down there while she was open to everybody.
+        /// </summary>
+        bool TheirSled(IServerPlayer by, ISubGridBody sled) => by != null && (ShipOwner(sled) is { } ship ? ship.Uid == by.PlayerUID || Friends(by, ship.Uid, ship.Crew) : Drivers(sled).Contains(by.PlayerUID));
 
         /// <summary>Whether a vehicle says nowhere whose it is, or is a ship that her owner has opened to everybody.</summary>
         static bool Nobodys(ISubGridBody sled) => ShipOwner(sled) is { } ship ? ship.Open : !Drivers(sled).Any();
