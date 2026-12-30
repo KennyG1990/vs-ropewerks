@@ -29,7 +29,7 @@ namespace RopeRobot
 
         public Guest(ICoreServerAPI sapi, string name, ItemStack holds = null)
         {
-            Body = new EntityPlayer { EntityId = 990000 + Guests.All.Count, World = sapi.World }; Bar = new InventoryGeneric(6, "hotbar-" + name, sapi); Bar[0].Itemstack = holds;
+            Body = new EntityPlayer { EntityId = 990000 + Guests.All.Count, World = sapi.World }; Body.LocalEyePos.Set(0, 1.7, 0); Bar = new InventoryGeneric(6, "hotbar-" + name, sapi); Bar[0].Itemstack = holds;
             var bag = Pretend.Of<IPlayerInventoryManager>(("get_ActiveHotbarSlot", _ => Bar[0]), ("get_OffhandHotbarSlot", _ => Bar[1]), ("GetOwnInventory", a => (string)a[0] == GlobalConstants.hotBarInvClassName ? Bar : null),
                 // As the game does it: yes as soon as a part went in, and what did not stays in the stack.
                 ("TryGiveItemstack", a => { var s = (ItemStack)a[0]; bool some = false; foreach (var x in Bar.OrderBy(x => x.Empty)) { if (s.StackSize <= 0) break; if (x.Empty) { x.Itemstack = s.Clone(); s.StackSize = 0; some = true; } else if (x.Itemstack.Equals(sapi.World, s, GlobalConstants.IgnoredStackAttributes)) { int n = Math.Min(s.StackSize, s.Collectible.MaxStackSize - x.StackSize); if (n > 0) { x.Itemstack.StackSize += n; s.StackSize -= n; some = true; } } } return some; }));
