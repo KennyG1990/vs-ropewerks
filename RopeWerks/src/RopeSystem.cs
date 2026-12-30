@@ -361,7 +361,7 @@ namespace RopeWerks
         /// </summary>
         public void DrawIn(Guid id, double to)
         {
-            if (Atlas?.GetRope(id) is not { } r) return;
+            if (Atlas?.GetRope(id) is not { } r) return; to = Math.Min(to, r.Full);
             if (to >= r.Length - (Fixed(r) ? 0 : HandOverHand)) { LetBe(id); Atlas.SetRopeLength(id, to, r.Full); }
             else Take(r, to, 20000, Snug);
         }
@@ -557,6 +557,8 @@ namespace RopeWerks
         bool Lets(IRope r) => WinchEntity.Of(sapi, Atlas, r) is { Gear: < 0 };
         /// <summary>Where Atlas Core has the hand that holds a rope: in front of somebody, to the right, two thirds as high as the eyes.</summary>
         Vec3d HandOf(Entity e) { var p = Atlas.PosInWorld(e); double s = Math.Sin(p.Yaw), c = Math.Cos(p.Yaw); return new(p.X + s * .4 - c * .28, p.Y + (e.LocalEyePos?.Y ?? 1.6) * .68, p.Z + c * .4 + s * .28); }
+        /// <summary>Whether an end of it is in the hand of somebody else.</summary>
+        static bool HeldByOther(IRope r, IServerPlayer p) => r.A.Tie == RopeTie.Hand && r.A.EntityId != p.Entity?.EntityId || r.B.Tie == RopeTie.Hand && r.B.EntityId != p.Entity?.EntityId;
         static bool InHandOf(IRope r, IServerPlayer p) => (OnWinch(r) ? r.A : r.B) is { Tie: RopeTie.Hand } e && e.EntityId == p.Entity?.EntityId;
 
         /// <summary>The rest of a coil is only in the hand while its rope is.</summary>
@@ -722,6 +724,8 @@ namespace RopeWerks
                     if (HookOps.HasHook(r, m.EndB) && HookOps.CountHookedToRope(Atlas, id, m.EndB) > 0) return;
                     var slot = by.InventoryManager.ActiveHotbarSlot;
                     if (slot?.Empty != true) { Tell(by, "hand-full"); return; }
+                    // The coil is always at end B. A rope is not turned round in somebody's hand: one pair of hands holds it, and the other end waits.
+                    if (!m.EndB && !OnWinch(r) && r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
                     // Only a short end hangs out of a winch. How far is it from the drum to the hand, and does as much come out?
                     double reach = OnWinch(r) ? r.PointAt(r.Length).DistanceTo(HandOf(by.Entity)) : 0;
                     if (OnWinch(r) && !Lets(r) && reach > r.Length + .02) { Tell(by, "winch-slipped"); return; } if (reach > r.Full + .3) { Tell(by, "slipped"); return; }
@@ -739,6 +743,7 @@ namespace RopeWerks
                     lastPull[by.PlayerUID] = now;
                     if (!m.EndB)
                     {
+                        if (r.B.Tie == RopeTie.Hand) { Tell(by, "held"); return; }
                         if (r.Full - r.Length > .3) { Tell(by, "other-end"); return; }           // the coil lies at the other knot
                         LetBe(id); Atlas.TurnRope(id);
                     }
@@ -782,6 +787,8 @@ namespace RopeWerks
                     break;
                 case RopeAct.CoilUp:
                     if (IsHarpoonRope(r) || ItemOf(r) is not { } item) return;
+                    // Nobody coils up what somebody else holds in the hand.
+                    if (HeldByOther(r, by)) { Tell(by, "held"); return; }
                     // Off its post, or unhook the fitted hook on a loose winch end, while keeping the line on the drum.
                     if (OnWinch(r))
                     {
