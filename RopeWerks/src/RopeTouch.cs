@@ -107,6 +107,10 @@ namespace RopeWerks
                 if (targetBlk != null && targetBlk.Id != 0 && targetBlk.GetCollisionBoxes(capi.World.BlockAccessor, me.BlockSelection.Position) is { Length: > 0 } && atlas.GetRope(heldForTarget) is { Spec.Grip: not RopeGrip.Ladder })
                     aimedWrapPost = true;
             }
+            // With a coil in the hand an animal in harness is there to be tied to. It hides what hangs behind it, as a wall does, and one that is out of reach hides nothing.
+            bool holdsCoil = capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil;
+            if (holdsCoil && capi.World.Player.CurrentEntitySelection?.Entity is { SelectionBox: { } box } beast && beast.WatchedAttributes.GetBool("atlasHarnessed"))
+                wall = Math.Min(wall, box.ToDouble().Translate(beast.Pos.X, beast.Pos.Y, beast.Pos.Z).ShortestDistanceFrom(eye));
             if (HoldsTiedCoil)
             {
                 var heldId = ItemCoil.RopeOf(capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack);
@@ -146,7 +150,7 @@ namespace RopeWerks
                 return;
             }
             // With a coil in the hand a block or an animal is there to be tied to, also right beside another knot or behind another rope.
-            if ((wall < reach || capi.World.Player.CurrentEntitySelection?.Entity?.WatchedAttributes.GetBool("atlasHarnessed") == true) && capi.World.Player.InventoryManager.ActiveHotbarSlot?.Itemstack?.Collectible is ItemCoil) return;
+            if (wall < reach && holdsCoil) return;
             // Shift + right-click empty-handed on a cast-off-able iron ring or anchor yields to BlockRing/BlockAnchor CastOff.
             if (wall < reach && climbing == null && AimingLooseWeightCastOff(me)) return;
             bool atCleat = AimingBoardingLadderCleat(me);
