@@ -13,9 +13,9 @@ namespace RopeWerks
     /// <summary>Client side of the cableways: draws rope, wheels and buckets, says what a line does, and turns clicks on buckets into deeds.</summary>
     public sealed class CableView : ModSystem, IRenderer
     {
-        ICoreClientAPI capi; IClientNetworkChannel net; readonly Dictionary<Guid, Seen> lines = new(); MeshRef bucket, load, wheel; readonly Matrixf model = new(); RopeHint hint; (Guid Line, CableBucket Bucket) aimed; Seen planned; string plan = "";
+        ICoreClientAPI capi; IClientNetworkChannel net; readonly Dictionary<Guid, Seen> lines = new(); MultiTextureMeshRef bucket, load, wheel; readonly Matrixf model = new(); RopeHint hint; (Guid Line, CableBucket Bucket) aimed; Seen planned; string plan = "";
         /// <summary>A line as it is drawn: how far it has gone round by our own clock, what a block of either side weighed when its rope was made, and a piece of rope for every span and wheel.</summary>
-        sealed class Seen { public Cable Line; public double Gone, There, Home; public List<(MeshRef Mesh, Vec3d At)> Rope; }
+        sealed class Seen { public Cable Line; public double Gone, There, Home; public List<(MeshRef Mesh, Vec3d At)> Rope; public int Skin; }
 
         public override bool ShouldLoad(EnumAppSide side) => side == EnumAppSide.Client;
         public override double ExecuteOrder() => .65;
@@ -58,7 +58,7 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ drawing
 
-        MeshRef Part(string shape, CollectibleObject of) { if (Shape.TryGet(capi, "ropewerks:shapes/" + shape + ".json") is not { } s || of == null) return null; MeshData m; if (of is Item i) capi.Tesselator.TesselateShape(i, s, out m); else capi.Tesselator.TesselateShape((Block)of, s, out m); return capi.Render.UploadMesh(m); }
+        MultiTextureMeshRef Part(string shape, CollectibleObject of) { if (Shape.TryGet(capi, "ropewerks:shapes/" + shape + ".json") is not { } s || of == null) return null; MeshData m; if (of is Item i) capi.Tesselator.TesselateShape(i, s, out m); else capi.Tesselator.TesselateShape((Block)of, s, out m); return capi.Render.UploadMultiTextureMesh(m); }
 
         /// <summary>A tube along one piece of the loop, as it hangs.</summary>
         (MeshRef, Vec3d) Tube(Cable l, Cable.Piece p, double weight, TextureAtlasPosition tex)
@@ -88,15 +88,15 @@ namespace RopeWerks
                 var l = s.Line; s.Gone += l.Speed * dt; l.Gone += l.Speed * dt; s.Gone += (l.Gone - s.Gone) * Math.Min(1, dt * 2); var stands = l.Stands; if (stands.All(p => p.DistanceTo(cam) > far) && l.On(l.Nearest(cam, out double away)) != null && away > far) continue;
                 // Full buckets that change sides pull one rope down and let the other up.
                 l.Weigh(); double w1 = l.Weight(false), w2 = l.Weight(true); if (s.Rope != null && (Math.Abs(w1 / s.There - 1) > .03 || Math.Abs(w2 / s.Home - 1) > .03)) Forget(s);
-                if (s.Rope == null) { s.Rope = new(); (s.There, s.Home) = (w1, w2); var name = new AssetLocation(l.Texture); var tex = capi.BlockTextureAtlas[name]; if (tex != null || capi.BlockTextureAtlas.GetOrInsertTexture(name, out _, out tex)) foreach (var p in l.Pieces) s.Rope.Add(Tube(l, p, p.Back ? w2 : w1, tex)); }
-                void Draw(MeshRef mesh, Vec3d at, double x, double y, double z, float turn, int atlas)
+                if (s.Rope == null) { s.Rope = new(); (s.There, s.Home) = (w1, w2); var name = new AssetLocation(l.Texture); var tex = capi.BlockTextureAtlas[name]; if (tex != null || capi.BlockTextureAtlas.GetOrInsertTexture(name, out _, out tex)) { s.Skin = tex.atlasTextureId; foreach (var p in l.Pieces) s.Rope.Add(Tube(l, p, p.Back ? w2 : w1, tex)); } }
+                void Draw(object mesh, Vec3d at, double x, double y, double z, float turn)
                 {
-                    if (mesh == null || at.DistanceTo(cam) > far) return; var prog = render.PreparedStandardShader((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z)); prog.Tex2D = atlas; model.Identity().Translate(at.X - cam.X, at.Y - cam.Y, at.Z - cam.Z); if (turn != 0) model.RotateY(turn); model.Translate(x, y, z);
-                    prog.ModelMatrix = model.Values; prog.ViewMatrix = render.CameraMatrixOriginf; prog.ProjectionMatrix = render.CurrentProjectionMatrix; render.RenderMesh(mesh); prog.Stop();
+                    if (mesh == null || at.DistanceTo(cam) > far) return; var prog = render.PreparedStandardShader((int)Math.Floor(at.X), (int)Math.Floor(at.Y), (int)Math.Floor(at.Z)); model.Identity().Translate(at.X - cam.X, at.Y - cam.Y, at.Z - cam.Z); if (turn != 0) model.RotateY(turn); model.Translate(x, y, z);
+                    prog.ModelMatrix = model.Values; prog.ViewMatrix = render.CameraMatrixOriginf; prog.ProjectionMatrix = render.CurrentProjectionMatrix; if (mesh is MeshRef rope) { prog.Tex2D = s.Skin; render.RenderMesh(rope); } else render.RenderMultiTextureMesh((MultiTextureMeshRef)mesh, "tex"); prog.Stop();
                 }
-                int blocks = capi.BlockTextureAtlas.AtlasTextures[0].TextureId, items = capi.ItemTextureAtlas.AtlasTextures[0].TextureId; foreach (var (mesh, at) in s.Rope) Draw(mesh, at, 0, 0, 0, 0, blocks);
-                float turned = (float)(s.Gone / Cable.Radius % GameMath.TWOPI); if (s != planned) foreach (int i in new[] { 0, stands.Length - 1 }) Draw(wheel, stands[i], -.5, -BlockCableWheel.High, -.5, turned, blocks);
-                foreach (var b in l.Buckets) { double u = l.Around(b.At + s.Gone); var p = l.On(u); var at = Cable.Place(p, u - p.Start, l.Sag(p, p.Back ? s.Home : s.There), out var along); float turn = (float)Math.Atan2(along.X, along.Z); Draw(bucket, at, -.5, -Cable.Deep, -.5, turn, items); if (b.Kg > 0) Draw(load, at, -.5, -Cable.Deep, -.5, turn, items); }
+                foreach (var (mesh, at) in s.Rope) Draw(mesh, at, 0, 0, 0, 0);
+                float turned = (float)(s.Gone / Cable.Radius % GameMath.TWOPI); if (s != planned) foreach (int i in new[] { 0, stands.Length - 1 }) Draw(wheel, stands[i], -.5, -BlockCableWheel.High, -.5, turned);
+                foreach (var b in l.Buckets) { double u = l.Around(b.At + s.Gone); var p = l.On(u); var at = Cable.Place(p, u - p.Start, l.Sag(p, p.Back ? s.Home : s.There), out var along); float turn = (float)Math.Atan2(along.X, along.Z); Draw(bucket, at, -.5, -Cable.Deep, -.5, turn); if (b.Kg > 0) Draw(load, at, -.5, -Cable.Deep, -.5, turn); }
             }
             render.GlEnableCullFace();
         }
