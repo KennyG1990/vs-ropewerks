@@ -107,6 +107,7 @@
 	"too-heavy": "{0} kg pull on this rope. That is too heavy to haul in by hand.",
 	"all-out": "All of it is out already.",
 	"in-use": "Somebody hangs on it.",
+	"held": "The other end is in somebody's hand.",
 	"under-load": "{0} kg pull on this rope. Take the load off before you untie it.",
 	"cut-end": "Too close to its end to cut. Untie it there instead.",
 	"cutting": "Cutting ... {0} %",
