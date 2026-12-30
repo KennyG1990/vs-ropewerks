@@ -27,6 +27,8 @@ In most games a rope is a picture of a rope. You click it, and you are at the to
 |---|---|
 | ![A rope that carried too much](docs/media/snap.gif) | ![The winch with its lever and brake screw](docs/media/winch.png) |
 
+![A rope tied over timber on a sled, seen from the side and from the front](docs/media/cargo.jpg)
+
 Everything you see here was recorded in the running game. No strings attached. Well.
 
 ---
