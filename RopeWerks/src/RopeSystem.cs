@@ -267,18 +267,17 @@ namespace RopeWerks
                     if (wantW > rope.Length) Atlas.SetRopeLength(id, wantW, rope.Full);
                     slot.Itemstack = null; slot.MarkDirty(); Sound(hookedClip ? "effect/latch" : "effect/ropestretch", at); return;
                 }
-                // Both knots on the same ship or sled, and something in between: the rope goes over it.
+                // Both knots on the same ship or sled, and something in between: the rope goes over (or under) it.
                 bool lashed = false;
-                if (BendsOver(rope, end, fiber, out double way) is { } bends)
+                if (BendsOver(rope, end, fiber, out double way, out bool under) is { } bends)
                 {
                     if (way > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), way.ToString("0.#")); return; }
                     lashed = LayOver(rope, end.BodyId, bends);
                 }
                 double far = PathLength(rope, at, false);
                 if (far > rope.Full + .02) { Tell(by, "too-short", rope.Full.ToString("0.#"), far.ToString("0.#")); return; }
-                double length = Math.Max(.5, Math.Min(rope.Full, far * 1.003 + .02));
                 // Led round a corner or under a hull the way is longer than it looks. Then it stays as long as it was pulled out.
-                if (rope.Tension > 60 && !lashed) length = Math.Max(length, rope.Length);
+                double length = Lashing.TiedLength(far, rope.Full, rope.Length, rope.Tension, lashed, under);
                 end.KnotFactor = !fiber ? 1.0 : HookOps.HasSplice(rope, true) ? SplicedEfficiency : KnottedEfficiency;
                 if (rope.Guides.Count == 0 && !Fluke.Has(rope, false) && Cloth(rope.A) != Cloth(end) && rope.A.Tie is RopeTie.World or RopeTie.Body && length < 24 && Where(rope.A) is { } low)
                 {
@@ -325,10 +324,12 @@ namespace RopeWerks
         // ------------------------------------------------------------ tied down over something
 
         /// <summary>Where a rope between two knots on one body bends over (or under) what stands between them. Null when nothing does.</summary>
-        List<(Vec3d At, BlockPos Cell)> BendsOver(IRope rope, RopeEnd end, bool fiber, out double way)
+        List<(Vec3d At, BlockPos Cell)> BendsOver(IRope rope, RopeEnd end, bool fiber, out double way, out bool under)
         {
-            way = 0; if (!fiber || rope.A.Tie != RopeTie.Body || end.Tie != RopeTie.Body || rope.A.BodyId != end.BodyId || rope.Guides.Count > 0 || Atlas.GetBody(end.BodyId) is not { } body) return null;
-            var bends = Lashing.Over(Atlas, sapi.World.BlockAccessor, body, rope.A, end, rope.Spec?.Thickness ?? 0, Lashing.Sample(rope)); if (bends.Count == 0) return null;
+            way = 0; under = false; if (rope.A.Tie != RopeTie.Body || end.Tie != RopeTie.Body || rope.A.BodyId != end.BodyId || rope.Guides.Count > 0 || Atlas.GetBody(end.BodyId) is not { } body) return null;
+            var pts = Lashing.Sample(rope);
+            if (!fiber) { under = Lashing.IsLedUnder(body, rope.A.At, end.At, pts); return null; }
+            var bends = Lashing.Over(Atlas, sapi.World.BlockAccessor, body, rope.A, end, out under, rope.Spec?.Thickness ?? 0, pts); if (bends.Count == 0) return null;
             var last = rope.A.At; foreach (var (to, _) in bends) { way += last.DistanceTo(to); last = to; } way += last.DistanceTo(end.At); return bends;
         }
 
@@ -353,7 +354,7 @@ namespace RopeWerks
         {
             if (r.A.Tie != RopeTie.Body || r.B.Tie != RopeTie.Body || r.A.BodyId != r.B.BodyId) { if (r.A.Tie == RopeTie.World && r.B.Tie == RopeTie.World) apart.Add(r.Id); else apart.Remove(r.Id); return; }
             if (!apart.Remove(r.Id) || r.Spec == null || r.Spec.Grip == RopeGrip.Ladder || r.Spec.Straight || OnWinch(r)) return;
-            if (BendsOver(r, r.B, !r.Spec.Chain, out double way) is not { } bends || way > r.Full || r.Length > way * 2 + 1) return;
+            if (BendsOver(r, r.B, !r.Spec.Chain, out double way, out _) is not { } bends || way > r.Full || r.Length > way * 2 + 1) return;
             if (LayOver(r, r.B.BodyId, bends)) Atlas.SetRopeLength(r.Id, Math.Min(r.Full, way * 1.003 + .02), r.Full);
         }
 

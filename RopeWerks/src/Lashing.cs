@@ -24,11 +24,18 @@ namespace RopeWerks
         internal static double Clearance(double thickness) => Math.Max(Gap, thickness * .5 + .01);
 
         /// <summary>The edges that the rope bends over (or under, when led beneath a hull), from the first knot to the second. Empty when nothing stands in between.</summary>
-        public static List<(Vec3d At, BlockPos Cell)> Over(IAtlasPhysicsApi atlas, IBlockAccessor blocks, ISubGridBody body, RopeEnd from, RopeEnd to, double thickness = 0, IReadOnlyList<Vec3d> worldPoints = null)
+        public static List<(Vec3d At, BlockPos Cell)> Over(IAtlasPhysicsApi atlas, IBlockAccessor blocks, ISubGridBody body, RopeEnd from, RopeEnd to, double thickness = 0, IReadOnlyList<Vec3d> worldPoints = null) =>
+            Over(atlas, blocks, body, from, to, out _, thickness, worldPoints);
+
+        /// <summary>The edges that the rope bends over (or under, when led beneath a hull), reporting in <paramref name="under"/> whether the led path ran underneath the hull.</summary>
+        public static List<(Vec3d At, BlockPos Cell)> Over(IAtlasPhysicsApi atlas, IBlockAccessor blocks, ISubGridBody body, RopeEnd from, RopeEnd to, out bool under, double thickness = 0, IReadOnlyList<Vec3d> worldPoints = null)
         {
-            Vec3d a = from.At, b = to.At; var bends = new List<(Vec3d, BlockPos)>(); double dx = b.X - a.X, dz = b.Z - a.Z, len = Math.Sqrt(dx * dx + dz * dz); if (len < .3 || len > Longest) return bends;
+            under = false;
+            Vec3d a = from.At, b = to.At; var bends = new List<(Vec3d, BlockPos)>(); double dx = b.X - a.X, dz = b.Z - a.Z, len = Math.Sqrt(dx * dx + dz * dz); if (len < .3) return bends;
+            under = IsLedUnder(body, a, b, worldPoints);
+            if (len > Longest) return bends;
             double gap = Clearance(thickness);
-            if (LedUnder(body, a, b, worldPoints)) return Under(atlas, blocks, body, from, to, len, gap);
+            if (under) return Under(atlas, blocks, body, from, to, len, gap);
             // Every box that the straight line from knot to knot goes through, seen from above.
             var all = new List<Box2>(); int y0 = (int)Math.Floor(Math.Min(a.Y, b.Y)) - 1, y1 = (int)Math.Floor(Math.Max(a.Y, b.Y)) + 6;
             for (int x = (int)Math.Floor(Math.Min(a.X, b.X)); x <= (int)Math.Floor(Math.Max(a.X, b.X)); x++) for (int z = (int)Math.Floor(Math.Min(a.Z, b.Z)); z <= (int)Math.Floor(Math.Max(a.Z, b.Z)); z++)
@@ -73,12 +80,20 @@ namespace RopeWerks
             return bends;
         }
 
-        static bool LedUnder(ISubGridBody body, Vec3d a, Vec3d b, IReadOnlyList<Vec3d> worldPoints)
+        internal static bool IsLedUnder(ISubGridBody body, Vec3d a, Vec3d b, IReadOnlyList<Vec3d> worldPoints)
         {
             if (worldPoints == null || worldPoints.Count == 0) return false;
             var local = new List<Vec3d>(worldPoints.Count);
             for (int i = 0; i < worldPoints.Count; i++) local.Add(body.WorldToLocal(worldPoints[i]));
             return HasPointUnderHull(a, b, local, (x, y, z) => body.GetBlockCode(x, y, z) != null);
+        }
+
+        /// <summary>Length assigned when tying the second knot: preserves led length when taut or when an under-hull route could not be auto-lashed.</summary>
+        internal static double TiedLength(double far, double full, double currentLength, double tension, bool lashed, bool under)
+        {
+            double length = Math.Max(.5, Math.Min(full, far * 1.003 + .02));
+            if ((tension > 60 || under) && !lashed) length = Math.Max(length, currentLength);
+            return Math.Min(full, length);
         }
 
         /// <summary>Interior sample points along a rope's current simulated path, in world space.</summary>
@@ -139,15 +154,15 @@ namespace RopeWerks
             return bends;
         }
 
-        /// <summary>Lower convex hull underneath a ship's hull and keel, stepping out over the gunwales when knots sit atop the rails.</summary>
+        /// <summary>Lower convex hull underneath a ship's hull and keel, stepping out over stepped or tumblehome gunwales when knots sit inboard.</summary>
         internal static List<(double S, double Y, BlockPos Cell)> RouteUnder(double len, double aY, double bY, IReadOnlyList<Box2> all, double gap, int minY, double ext)
         {
             var bends = new List<(double S, double Y, BlockPos Cell)>();
             if (all.Count == 0) return bends;
 
-            bool FindOutward(double knotS, double knotY, int dir, out (double S, double Y, BlockPos Cell)? corner)
+            bool FindOutward(double knotS, double knotY, int dir, out List<(double S, double Y, BlockPos Cell)> corners)
             {
-                corner = null;
+                corners = new List<(double S, double Y, BlockPos Cell)>();
                 if (!all.Any(q => q.S0 < knotS + .01 && q.S1 > knotS - .01 && q.Low < knotY - .01)) return true;
                 double edgeS = knotS;
                 for (bool moved = true; moved;)
@@ -170,16 +185,35 @@ namespace RopeWerks
                     if (atEdge && q.Top > edgeTop) { edgeTop = q.Top; edgeCell = q.Cell; }
                 }
                 if (edgeCell == null) return false;
-                corner = (edgeS + dir * gap, edgeTop + gap, edgeCell);
-                return true;
+                // Upper convex hull going outward from knotS to edgeS so stepped / tumblehome rails clear cleanly.
+                double dEnd = dir * (edgeS - knotS) + gap;
+                var pts = new List<(double S, double Y, BlockPos Cell)> { (0, knotY, null), (dEnd, edgeTop + gap, edgeCell) };
+                foreach (var q in all)
+                {
+                    if (q.Low >= knotY + .15 || q.Top > knotY + .15) continue;
+                    bool inBand = dir < 0 ? q.S1 > edgeS - .01 && q.S0 < knotS + .01 : q.S0 < edgeS + .01 && q.S1 > knotS - .01;
+                    if (!inBand) continue;
+                    double outS = dir < 0 ? q.S0 : q.S1;
+                    if (Math.Abs(outS - edgeS) < .03) continue;
+                    double d = dir * (outS - knotS);
+                    if (d > 1e-4) pts.Add((Math.Min(dEnd - .001, d + gap), q.Top + gap, q.Cell));
+                }
+                var outHull = new List<(double S, double Y, BlockPos Cell)>();
+                foreach (var p in pts.OrderBy(p => p.S).ThenBy(p => p.Y)) { while (outHull.Count > 1 && Cross(outHull[^2], outHull[^1], p) >= -1e-6) outHull.RemoveAt(outHull.Count - 1); outHull.Add(p); }
+                foreach (var h in outHull) if (h.Cell != null) corners.Add((knotS + dir * h.S, h.Y, h.Cell));
+                return corners.Count > 0;
             }
 
             if (!FindOutward(0, aY, -1, out var enter) || !FindOutward(len, bY, 1, out var exit)) return bends;
-            double startS = enter?.S ?? 0, startY = enter?.Y ?? aY;
-            double endS = exit?.S ?? len, endY = exit?.Y ?? bY;
+            exit.Reverse();
+            double startS = enter.Count > 0 ? enter[^1].S : 0, startY = enter.Count > 0 ? enter[^1].Y : aY;
+            double endS = exit.Count > 0 ? exit[0].S : len, endY = exit.Count > 0 ? exit[0].Y : bY;
             double topCut = Math.Max(startY, endY) - .01;
             var on = all.Where(q => q.S1 > startS + 1e-4 && q.S0 < endS - 1e-4 && q.Low < topCut).ToList();
             if (on.Count == 0 || on.Any(q => q.Cell.Y <= minY)) return bends;
+
+            int budget = Most - enter.Count - exit.Count;
+            if (budget < 1) return bends;
 
             var points = new List<(double S, double Y, BlockPos Cell)> { (startS, startY, null), (endS, endY, null) };
             foreach (var q in on)
@@ -189,14 +223,13 @@ namespace RopeWerks
             }
             var hull = new List<(double S, double Y, BlockPos Cell)>();
             foreach (var p in points.OrderBy(p => p.S).ThenBy(p => p.Y)) { while (hull.Count > 1 && Cross(hull[^2], hull[^1], p) <= 1e-6) hull.RemoveAt(hull.Count - 1); hull.Add(p); }
-            int budget = Most - (enter != null ? 1 : 0) - (exit != null ? 1 : 0);
             while (hull.Count - 2 > budget) { int least = 1; for (int i = 2; i < hull.Count - 1; i++) if (Cross(hull[i - 1], hull[i], hull[i + 1]) < Cross(hull[least - 1], hull[least], hull[least + 1])) least = i; hull.RemoveAt(least); }
 
             // Check the full polyline (including rail-to-gunwale steps) against every box so nothing clips through the hull.
             var full = new List<(double S, double Y, BlockPos Cell)> { (0, aY, null) };
-            if (enter is { } ec) full.Add(ec);
+            full.AddRange(enter);
             foreach (var h in hull) if (h.Cell != null) full.Add(h);
-            if (exit is { } xc) full.Add(xc);
+            full.AddRange(exit);
             full.Add((len, bY, null));
             for (int i = 1; i < full.Count; i++) foreach (var q in all) if (HitsBox(full[i - 1].S, full[i - 1].Y, full[i].S, full[i].Y, q)) return bends;
             for (int i = 1; i < full.Count - 1; i++) bends.Add(full[i]);

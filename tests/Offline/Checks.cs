@@ -90,6 +90,36 @@ static class OfflineChecks
             Check("thick multi-strand rope widens lashing corner clearance",
                 Math.Abs(thinGap - .035) < 1e-6 && Math.Abs(thickGap - .055) < 1e-6 && thickOver.Count == 2 && thickOver[0].Y > over[0].Y + .015,
                 $"thinGap={thinGap:0.000}, thickGap={thickGap:0.000}, yOver={over[0].Y:0.000}->{thickOver[0].Y:0.000}");
+
+            // Stepped / tumblehome hull (B1): lower hull y=0..1 S=[-1.5, 3.5], upper rail y=1..2 S=[-0.5, 2.5], knots at (0, 2.05) and (2, 2.05).
+            var tumble = new List<Lashing.Box2>();
+            for (int i = 0; i < 5; i++) tumble.Add(new Lashing.Box2(-1.5 + i, -.5 + i, 0, 1, new BlockPos(0, 0, i - 2, 0)));
+            for (int i = 0; i < 3; i++) tumble.Add(new Lashing.Box2(-.5 + i, .5 + i, 1, 2, new BlockPos(0, 1, i - 1, 0)));
+            var tumbleBends = Lashing.RouteUnder(2.0, 2.05, 2.05, tumble, gap, -6, 2.5);
+            double tumbleLen = PolyLen(2.05, 2.05, 2.0, tumbleBends);
+            Check("stepped / tumblehome hull steps over both upper rail and lower chine without clipping",
+                tumbleBends.Count == 6 && tumbleBends.Min(h => h.Y) < -.01 && tumbleBends.Max(h => h.Y) > 2.0 && tumbleBends[0].S < -.5 && tumbleBends[1].S < -1.5 && tumbleBends[^1].S > 2.5 && tumbleLen > 10.0,
+                $"{tumbleBends.Count} bends, minY={tumbleBends.Min(h => h.Y):0.000}, maxY={tumbleBends.Max(h => h.Y):0.000}, len={tumbleLen:0.00}");
+
+            // Asymmetric knot heights (aY=2.05 on raised poop deck, bY=1.05 on main deck) with deck cargo on the lower deck.
+            var asym = new List<Lashing.Box2>();
+            for (int i = 0; i < 5; i++) asym.Add(new Lashing.Box2(-1.5 + i, -.5 + i, 0, 1, new BlockPos(0, 0, i - 2, 0)));
+            asym.Add(new Lashing.Box2(-.5, .5, 1, 2, new BlockPos(0, 1, -1, 0)));
+            asym.Add(new Lashing.Box2(1.0, 2.0, 1, 2, new BlockPos(0, 1, 1, 0))); // cargo box on lower deck
+            var asymBends = Lashing.RouteUnder(3.0, 2.05, 1.05, asym, gap, -7, 2.5);
+            Check("asymmetric knot heights wrap cleanly under hull and ignore deck cargo on the lower deck",
+                asymBends.Count == 5 && asymBends.Min(h => h.Y) < -.01 && asymBends[0].Y > 2.0 && asymBends[^1].Y < 1.1 && asymBends[^1].S > 3.5,
+                $"{asymBends.Count} bends, minY={(asymBends.Count > 0 ? asymBends.Min(h => h.Y) : 9):0.000}, first=({(asymBends.Count > 0 ? asymBends[0].S : 0):0.00},{ (asymBends.Count > 0 ? asymBends[0].Y : 0):0.00}), last=({(asymBends.Count > 0 ? asymBends[^1].S : 0):0.00},{(asymBends.Count > 0 ? asymBends[^1].Y : 0):0.00})");
+
+            // Slack unroutable under-hull ropes preserve their led length instead of shrinking to straight-line chord (B2).
+            double slackUnder = Lashing.TiedLength(4.0, 16.0, 11.5, 10.0, lashed: false, under: true);
+            double slackOver = Lashing.TiedLength(4.0, 16.0, 11.5, 10.0, lashed: false, under: false);
+            double tautOver = Lashing.TiedLength(4.0, 16.0, 11.5, 90.0, lashed: false, under: false);
+            double lashedUnder = Lashing.TiedLength(8.28, 16.0, 11.5, 10.0, lashed: true, under: true);
+            double clampedFull = Lashing.TiedLength(4.0, 10.0, 11.5, 10.0, lashed: false, under: true);
+            Check("slack unroutable under-hull rope keeps led length instead of shrinking to chord",
+                Math.Abs(slackUnder - 11.5) < 1e-6 && slackOver < 4.1 && Math.Abs(tautOver - 11.5) < 1e-6 && lashedUnder < 8.4 && Math.Abs(clampedFull - 10.0) < 1e-6,
+                $"slackUnder={slackUnder:0.00}, slackOver={slackOver:0.00}, tautOver={tautOver:0.00}, lashedUnder={lashedUnder:0.00}, clamped={clampedFull:0.00}");
         }
 
         // --- #45: Owned ring / anchor break guard aboard ships ---
