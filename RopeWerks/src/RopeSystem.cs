@@ -355,9 +355,9 @@ namespace RopeWerks
         const double HandOverHand = .15, Snug = 200, Grip = .5;
         /// <summary>
         /// Two hands at a rope that gives way at neither end. They pull so hard and no harder, and what pulls a quarter harder slips through them. A length taken in blindly would be tons there.
-        /// What hardly stretches comes in slowly: it is tight all at once, and hands take a moment to stop.
+        /// What hardly stretches or is extra stiff comes in slowly: it is tight all at once, and hands take a moment to stop.
         /// </summary>
-        static RopeDrive Grasp(IRope r, double pull) => new() { Pulls = pull, InAtMost = Math.Clamp(3 * r.Spec.Stretch * r.Length, .4, 2), Holds = pull * 1.25, OutAtMost = 1 };
+        static RopeDrive Grasp(IRope r, double pull) => new() { Pulls = pull, InAtMost = Math.Clamp(3 * r.Spec.Stretch * r.Length * Math.Min(1, 133000 / Math.Max(1, r.Spec.Breaks)), .03, 2), Holds = pull * 1.25, OutAtMost = 1 };
 
         /// <summary>
         /// Makes a rope this long. More of it runs out at once. Less of it takes two hands and a moment, and they stop as long as it does not come easily:
@@ -394,7 +394,8 @@ namespace RopeWerks
                 bool there = r.Length <= d.To + .001 || sapi.World.ElapsedMilliseconds > d.Until;
                 if (d.By != null)
                 {
-                    d.Stood = Math.Abs(r.Length - d.Seen) < .002 ? d.Stood + dt : 0; d.Seen = r.Length; if (d.Held == 0 && !there && d.Stood <= 1) continue;
+                    if (Math.Abs(r.Length - d.Seen) < .002) d.Stood += dt; else { d.Stood = 0; d.Seen = r.Length; }
+                    if (d.Held == 0 && !there && d.Stood <= 1) continue;
                     if (d.Held == 0) Atlas.DriveRope(id, new RopeDrive { Holds = d.By.Holds, OutAtMost = d.By.OutAtMost });
                     // Whether it still slips shows in its length. How hard it pulls says nothing: the top of a tall chain carries the chain as well.
                     d.Held = d.Stood > 0 ? d.Held + dt : dt; if (d.Held > Grip) LetBe(id); continue;
