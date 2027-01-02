@@ -269,7 +269,7 @@ namespace RopeRobot
             IRope Lash(ISubGridBody b, string name, double coil, out Guest who) { who = new Guest(sapi, name, Coil("flax").Roll(coil)); var g = who; void Tie(int z) { ropes.Tie(g.Player, g.Slot, Top(atlas.LivePos(b.Id, 0, 0, z))); } Vec3d Beside(double x, double z) => b.LocalToWorld(new Vec3d(x, 1, z)); Stand(g, Beside(.5, -2.5)); Tie(-2); var x = InHand(g); Walk(g, Beside(2.5, -1.5)); Walk(g, Beside(2.5, 2)); Walk(g, Beside(.5, 3.5)); Tie(2); return x; }
             double Above(ISubGridBody b, IRope x) { double most = -9; for (double s = 0; s <= x.Length; s += .1) most = Math.Max(most, b.WorldToLocal(x.PointAt(s)).Y); return most; }
             // How deep it goes into a block, at the worst. A corner cut by a hand's width is how the rope is drawn between its points, not where it runs.
-            double Deep(ISubGridBody b, IRope x) { double most = 0; bool Solid(double X, double Y, double Z) => b.GetBlockCode((int)Math.Floor(X), (int)Math.Floor(Y), (int)Math.Floor(Z)) != null; for (double s = 0; s <= x.Length; s += .05) { var q = b.WorldToLocal(x.PointAt(s)); for (double d = 0; d < 1 && Solid(q.X, q.Y, q.Z) && Solid(q.X, q.Y + d, q.Z) && Solid(q.X, q.Y, q.Z + d) && Solid(q.X, q.Y, q.Z - d); d += .02) most = Math.Max(most, d); } return most; }
+            double Deep(ISubGridBody b, IRope x) { double most = 0; bool Solid(double X, double Y, double Z) => b.GetBlockCode((int)Math.Floor(X), (int)Math.Floor(Y), (int)Math.Floor(Z)) != null; for (double s = 0; s <= x.Length; s += .05) { var q = b.WorldToLocal(x.PointAt(s)); for (double d = 0; d < 1 && Solid(q.X, q.Y, q.Z) && Solid(q.X, q.Y + d, q.Z) && Solid(q.X, q.Y - d, q.Z) && Solid(q.X, q.Y, q.Z + d) && Solid(q.X, q.Y, q.Z - d); d += .02) most = Math.Max(most, d); } return most; }
             {
                 var b = Raft(0, 3, (0, 1, 0, Box), (0, 2, 0, Box)); Run(3); r = Lash(b, "stower", 12, out var who); var p0 = b.Position.Clone(); Run(3); Check("over two boxes on a raft the rope goes up and over, not through them, and the raft lies still", r?.Guides.Count == 2 && r.B.Tie == RopeTie.Body && who.Slot.Empty && Deep(b, r) < .3 && Above(b, r) is > 2.8 and < 3.2 && b.Position.DistanceTo(p0) < .02, $"{r?.Guides.Count} bends, {(r == null ? 0 : Above(b, r)):0.00} high, {(r == null ? 0 : Deep(b, r)):0.00} deep in a block, the raft moved {b.Position.DistanceTo(p0):0.000}, note {r?.Note}");
                 Do(who, r, RopeAct.CoilUp, true); Check("untied it is a whole coil again", atlas.Ropes.Count == 0 && Math.Abs(who.Rope - 12) < 1e-6, $"{who.Rope:0.0} blocks, {atlas.Ropes.Count} ropes, told {who.Told.LastOrDefault()}"); Clear(); yield return .05;
@@ -293,13 +293,13 @@ namespace RopeRobot
             }
             // Led under a hull, from one rail to the other: wraps under the keel instead of flipping over deck cargo.
             double Below(ISubGridBody b, IRope x) { double least = 9; for (double s = 0; s <= x.Length; s += .1) least = Math.Min(least, b.WorldToLocal(x.PointAt(s)).Y); return least; }
-            IRope UnderHull(ISubGridBody b, string name, double coil, out Guest who)
+            IRope UnderHull(ISubGridBody b, string name, double coil, out Guest who, double side = .5)
             {
                 who = new Guest(sapi, name, Coil("flax").Roll(coil)); var g = who;
                 void Tie(int z) { ropes.Tie(g.Player, g.Slot, Top(atlas.LivePos(b.Id, 0, 0, z))); }
                 Vec3d At(double x, double y, double z) => b.LocalToWorld(new Vec3d(x, y, z));
                 Stand(g, At(.5, 1, -2.5)); Tie(-2); var x = InHand(g);
-                Walk(g, At(.5, 0, -3.5)); Walk(g, At(.5, -2.2, -3.0)); Walk(g, At(.5, -2.2, .5)); Walk(g, At(.5, -2.2, 4.0)); Walk(g, At(.5, 0, 4.0)); Walk(g, At(.5, 1, 3.5));
+                Walk(g, At(side, -.5, -2.6)); Walk(g, At(side, -1.3, -2.3)); Walk(g, At(side, -1.3, .5)); Walk(g, At(side, -1.3, 3.1)); Walk(g, At(side, -.1, 3.2)); Walk(g, At(.5, .2, 3.2));
                 Tie(2); return x;
             }
             {
@@ -308,7 +308,7 @@ namespace RopeRobot
                 if (r != null) Do(who, r, RopeAct.CoilUp, true); Check("and coiled up from under the hull, all of it comes back", atlas.Ropes.Count == 0 && Math.Abs(who.Rope - 16) < 1e-6, $"{who.Rope:0.0} blocks, {atlas.Ropes.Count} ropes"); Clear(); yield return .05;
             }
             {
-                var b = Raft(6, 3, (0, 1, 0, Box)); b.IsAnchored = true; Run(1); r = UnderHull(b, "shortkeel", 7.0, out var who);
+                var b = Raft(6, 3, (0, 1, 0, Box), (0, -1, 0, Box), (0, -2, 0, Box)); b.IsAnchored = true; Run(1); r = UnderHull(b, "shortkeel", 9.0, out var who, side: 1.5);
                 Check("too short for the way under the hull is refused without flipping over the top", who.Told.Contains("ropewerks-too-short") && r?.B.Tie == RopeTie.Hand && r.Guides.Count == 0, $"told {who.Told.LastOrDefault()}, end {r?.B.Tie}, {r?.Guides.Count} bends"); Clear();
             }
         }
