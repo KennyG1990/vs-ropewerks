@@ -71,6 +71,7 @@ namespace RopeWerks
             if (Atlas == null) { api.Logger.Error("[ropewerks] Atlas Core is missing, ropes will not work"); return; }
             api.Network.GetChannel("ropewerks").SetMessageHandler<RopeDeed>(Do);
             api.Event.RegisterGameTickListener(Hands, 50);
+            api.Event.BreakBlock += OnBreakBlock;
             Atlas.RopeBroke += (a, b) =>
             {
                 // Whoever was drawing it in has nothing in the hands any more. What pulled at it sits at end B, and that is on the other half now.
@@ -113,8 +114,18 @@ namespace RopeWerks
 
         public override void Dispose()
         {
+            if (sapi != null) sapi.Event.BreakBlock -= OnBreakBlock;
             bridgeApi?.Unregister();
             base.Dispose();
+        }
+
+        void OnBreakBlock(IServerPlayer by, BlockSelection sel, ref float dropQuantityMultiplier, ref EnumHandling handling)
+        {
+            if (sel?.Position == null || Atlas == null || sapi == null) return;
+            if (sapi.World.BlockAccessor.GetBlock(sel.Position) is not (BlockRing or BlockAnchor)) return;
+            if (WeightOps.MayBreakAboard(sapi, sapi.World, sel.Position, by, tell: true)) return;
+            handling = EnumHandling.PreventDefault;
+            sapi.World.BlockAccessor.MarkBlockDirty(sel.Position);
         }
 
         void Sound(string name, Vec3d at, float range = 16) => sapi.World.PlaySoundAt(new AssetLocation("game:sounds/" + name), at.X, at.Y, at.Z, null, true, range);
@@ -313,11 +324,11 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ tied down over something
 
-        /// <summary>Where a rope between two knots on one body bends over what stands between them. Null when nothing does.</summary>
+        /// <summary>Where a rope between two knots on one body bends over (or under) what stands between them. Null when nothing does.</summary>
         List<(Vec3d At, BlockPos Cell)> BendsOver(IRope rope, RopeEnd end, bool fiber, out double way)
         {
             way = 0; if (!fiber || rope.A.Tie != RopeTie.Body || end.Tie != RopeTie.Body || rope.A.BodyId != end.BodyId || rope.Guides.Count > 0 || Atlas.GetBody(end.BodyId) is not { } body) return null;
-            var bends = Lashing.Over(Atlas, sapi.World.BlockAccessor, body, rope.A, end); if (bends.Count == 0) return null;
+            var bends = Lashing.Over(Atlas, sapi.World.BlockAccessor, body, rope.A, end, rope.Spec?.Thickness ?? 0, Lashing.Sample(rope)); if (bends.Count == 0) return null;
             var last = rope.A.At; foreach (var (to, _) in bends) { way += last.DistanceTo(to); last = to; } way += last.DistanceTo(end.At); return bends;
         }
 

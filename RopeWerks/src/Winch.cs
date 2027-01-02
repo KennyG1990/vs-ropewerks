@@ -41,10 +41,10 @@ namespace RopeWerks
         {
             if (RopeSystem.Rests(world.Api)) return false;
             if (Of(world, sel) is not { } winch || !world.Claims.TryAccess(by, sel.Position, EnumBlockAccessFlags.Use)) return false;
-            var slot = by.InventoryManager.ActiveHotbarSlot; winch.Done = false;
-            if (sel.SelectionBoxIndex == Screw) { if (world.Side == EnumAppSide.Server) winch.Set(winch.Notch + (by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak ? -1 : 1)); winch.Done = true; return true; }
-            if (slot?.Itemstack?.Collectible is ItemCoil coil && ItemCoil.RopeOf(slot.Itemstack) == null) { if (world.Side == EnumAppSide.Server) winch.PutOn((IServerPlayer)by, slot, coil); winch.Done = true; return true; }
-            if (by.Entity.Controls.CtrlKey) { if (world.Side == EnumAppSide.Server) winch.TakeOff((IServerPlayer)by); winch.Done = true; return true; }
+            var slot = by.InventoryManager.ActiveHotbarSlot; winch.BeginInteract(by);
+            if (sel.SelectionBoxIndex == Screw) { if (world.Side == EnumAppSide.Server) winch.Set(winch.Notch + (by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak ? -1 : 1)); winch.MarkDone(by); return true; }
+            if (slot?.Itemstack?.Collectible is ItemCoil coil && ItemCoil.RopeOf(slot.Itemstack) == null) { if (world.Side == EnumAppSide.Server) winch.PutOn((IServerPlayer)by, slot, coil); winch.MarkDone(by); return true; }
+            if (by.Entity.Controls.CtrlKey) { if (world.Side == EnumAppSide.Server) winch.TakeOff((IServerPlayer)by); winch.MarkDone(by); return true; }
             return true;
         }
 
@@ -52,19 +52,31 @@ namespace RopeWerks
         {
             if (RopeSystem.Rests(world.Api)) return false;
             if (Of(world, sel) is not { } winch) return false;
-            if (seconds > Tap && world.Side == EnumAppSide.Server && !winch.Done) winch.Hold((IServerPlayer)by, by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
+            if (seconds > Tap && world.Side == EnumAppSide.Server && !winch.IsDone(by)) winch.Hold((IServerPlayer)by, by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
             return true;
         }
 
         public override void OnBlockInteractStop(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel)
         {
             if (RopeSystem.Rests(world.Api)) return;
-            if (Of(world, sel) is not { } winch || world.Side != EnumAppSide.Server) return;
-            if (seconds <= Tap && !winch.Done) winch.Lever(by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
-            winch.LetGo();
+            if (Of(world, sel) is not { } winch) return;
+            if (world.Side == EnumAppSide.Server)
+            {
+                if (seconds <= Tap && !winch.IsDone(by)) winch.Lever(by.Entity.Controls.ShiftKey || by.Entity.Controls.Sneak);
+                winch.LetGo(by);
+            }
+            winch.FinishInteract(by);
         }
 
-        public override bool OnBlockInteractCancel(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel, EnumItemUseCancelReason why) { Of(world, sel)?.LetGo(); return true; }
+        public override bool OnBlockInteractCancel(float seconds, IWorldAccessor world, IPlayer by, BlockSelection sel, EnumItemUseCancelReason why)
+        {
+            if (Of(world, sel) is { } winch)
+            {
+                if (world.Side == EnumAppSide.Server) winch.LetGo(by);
+                winch.FinishInteract(by);
+            }
+            return true;
+        }
 
         public override WorldInteraction[] GetPlacedBlockInteractionHelp(IWorldAccessor world, BlockSelection sel, IPlayer by)
         {
@@ -97,9 +109,13 @@ namespace RopeWerks
         public int AutoOrder { get; private set; }
         public string AutoStuck { get; private set; } = "";
         public WinchPower Power => power ??= GetBehavior<WinchPower>(); WinchPower power;
-        /// <summary>This press has done its work already: a coil went on or came off.</summary>
-        public bool Done;
-        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heldUntil, heavySince; double heavyAt, lay, heaves; bool paying, came; WinchView view; double lastOut = -1; long creaked;
+        readonly WinchHold hands = new();
+        IAtlasPhysicsApi atlas; Guid id; double still, stands, carried, autoStill, autoStands, autoCarried, autoNoWind; bool primed, atLevel; long heavySince; double heavyAt, lay, heaves; bool came; WinchView view; double lastOut = -1; long creaked;
+
+        public void BeginInteract(IPlayer by) => hands.Begin(by?.PlayerUID);
+        public void MarkDone(IPlayer by) => hands.MarkDone(by?.PlayerUID);
+        public bool IsDone(IPlayer by) => hands.IsDone(by?.PlayerUID);
+        public void FinishInteract(IPlayer by) => hands.Finish(by?.PlayerUID);
 
         /// <summary>The rope on it. On the client it is found by where it is tied.</summary>
         public IRope Rope
@@ -174,7 +190,7 @@ namespace RopeWerks
             var stack = coil.Roll(r.Full, coil.StrandsOf(r), HookOps.HasSplice(r, false)); atlas.RemoveRope(r.Id); id = default;
             if (!by.InventoryManager.TryGiveItemstack(stack, true)) Api.World.SpawnItemEntity(stack, atlas.PosInWorld(by.Entity).XYZ.Add(0, .5, 0));
             HookOps.GiveHooks(Api.World, atlas, by, hooks); Api.ModLoader.GetModSystem<RopeSystem>().GiveGrapnel(r, by, atlas.PosInWorld(by.Entity).XYZ);
-            AutoOrder = 0; AutoStuck = ""; Braked = true; MarkDirty();
+            AutoOrder = 0; AutoStuck = ""; hands.Clear(); Braked = true; MarkDirty();
         }
 
         /// <summary>A click: whatever it does, it stops. When it stands still, it starts: by the shaft if there is one, otherwise the rope runs free.</summary>
@@ -183,6 +199,7 @@ namespace RopeWerks
             AutoOrder = 0; AutoStuck = "";
             if (!Braked || Winding || free || Power is not { Joined: true }) { Brake(!Braked || Winding); return; }
             if (Rope is not { } r) return;
+            hands.YieldToLever();
             Winding = true; Braked = false; primed = true; Begin(r); MarkDirty(); Sound("effect/woodswitch"); Turn(0);
         }
 
@@ -196,6 +213,7 @@ namespace RopeWerks
         {
             if (Rope == null) return;
             AutoOrder = 0; AutoStuck = "";
+            hands.YieldToLever();
             Winding = false; Braked = on; MarkDirty(); Sound(on ? "effect/latch" : "effect/woodswitch"); Turn(0);
         }
 
@@ -204,6 +222,7 @@ namespace RopeWerks
         {
             if (Rope is not { } r) return;
             dir = Math.Clamp(dir, -1, 1);
+            hands.YieldToLever();
             AutoOrder = dir; AutoStuck = ""; autoStill = autoNoWind = 0; atLevel = false; primed = true; (autoStands, autoCarried) = (r.Length, r.Tension); Begin(r);
             if (dir == 0) { Winding = false; Braked = true; Sound("effect/latch"); }
             else if (dir < 0) { Winding = false; Braked = false; Sound("effect/woodswitch"); }
@@ -221,13 +240,16 @@ namespace RopeWerks
         {
             if (Rope is not { } r || Winding) return;
             if (Power is { Through: true }) { if (Api.World.ElapsedMilliseconds > creaked + 1500) { creaked = Api.World.ElapsedMilliseconds; Tell(by, "winch-no-crank"); } return; }
+            long now = Api.World.ElapsedMilliseconds;
+            if (!hands.TryHold(by?.PlayerUID, now, payOut, out bool fresh)) return;
             AutoOrder = 0; AutoStuck = "";
             // Tons that begin to move pull hard for a moment. Too heavy is what does not come in at all.
-            long now = Api.World.ElapsedMilliseconds; if (payOut || r.Tension <= Crank || now > heldUntil || r.Length < heavyAt - .02) (heavySince, heavyAt) = (now, r.Length);
+            if (payOut || r.Tension <= Crank || fresh || r.Length < heavyAt - .02) (heavySince, heavyAt) = (now, r.Length);
             else if (now > heavySince + 1200 && now > creaked + 1500) { creaked = now; Tell(by, "winch-too-heavy", (r.Tension / 9.81).ToString("0")); }
-            (heldUntil, paying) = (now + 250, payOut); Turn(0);
+            Turn(0);
         }
-        public void LetGo() { if (heldUntil == 0) return; heldUntil = 0; Braked = true; MarkDirty(); Turn(0); }
+        public void LetGo() => LetGo(null);
+        public void LetGo(IPlayer by) { if (!hands.LetGo(by?.PlayerUID)) return; Braked = true; MarkDirty(); Turn(0); }
 
         // ------------------------------------------------------------ what the drum does
 
@@ -389,9 +411,9 @@ namespace RopeWerks
                 return;
             }
 
-            bool held = heldUntil > Api.World.ElapsedMilliseconds; if (heldUntil != 0 && !held) { heldUntil = 0; Braked = true; MarkDirty(); }
+            if (hands.Poll(Api.World.ElapsedMilliseconds, out bool held)) { Braked = true; MarkDirty(); }
             if (Braked && !held) fedAt = -1;
-            atlas.DriveRope(r.Id, held ? paying ? Empty(r) ? lightSlow : slow : wound : Braked ? stopped : Empty(r) ? light[Notch] : free = Free(r, free, Most(r)));
+            atlas.DriveRope(r.Id, held ? hands.Paying ? Empty(r) ? lightSlow : slow : wound : Braked ? stopped : Empty(r) ? light[Notch] : free = Free(r, free, Most(r)));
             Creak(r);
         }
         void Creak(IRope r) { if (Math.Abs(r.Length - lastOut) > .45) { lastOut = r.Length; Sound("effect/woodswitch", 12); } }
@@ -433,7 +455,55 @@ namespace RopeWerks
 
         public override void ToTreeAttributes(ITreeAttribute t) { base.ToTreeAttributes(t); t.SetBool("braked", Braked); t.SetBool("winding", Winding); t.SetInt("notch", Notch); t.SetInt("autoOrder", AutoOrder); t.SetString("autoStuck", AutoStuck ?? ""); }
         public override void FromTreeAttributes(ITreeAttribute t, IWorldAccessor world) { base.FromTreeAttributes(t, world); Braked = t.GetBool("braked", true); Winding = t.GetBool("winding"); Notch = Math.Clamp(t.GetInt("notch", 2), 0, Lets.Length - 1); AutoOrder = Math.Clamp(t.GetInt("autoOrder", 0), -1, 1); AutoStuck = t.GetString("autoStuck", ""); primed = false; atLevel = false; }
-        public override void OnBlockRemoved() { view?.Dispose(); view = null; base.OnBlockRemoved(); }
-        public override void OnBlockUnloaded() { view?.Dispose(); view = null; base.OnBlockUnloaded(); }
+        public override void OnBlockRemoved() { hands.Clear(); view?.Dispose(); view = null; base.OnBlockRemoved(); }
+        public override void OnBlockUnloaded() { hands.Clear(); view?.Dispose(); view = null; base.OnBlockUnloaded(); }
+    }
+
+    /// <summary>Per-player interaction and crank-hold coordination so a second player clicking the screw or lever never corrupts or reverses the first player's action.</summary>
+    internal sealed class WinchHold
+    {
+        readonly HashSet<string> done = new(StringComparer.Ordinal);
+        public string Holder { get; private set; }
+        public long Until { get; private set; }
+        public bool Paying { get; private set; }
+
+        static string Key(string uid) => uid ?? "";
+        public void Begin(string uid) => done.Remove(Key(uid));
+        public void MarkDone(string uid) => done.Add(Key(uid));
+        public bool IsDone(string uid) => done.Contains(Key(uid));
+        public void Finish(string uid) => done.Remove(Key(uid));
+
+        public bool TryHold(string uid, long now, bool payOut, out bool fresh)
+        {
+            string k = Key(uid);
+            if (done.Contains(k)) { fresh = false; return false; }
+            if (Until > now && Holder != null && Holder != k) { fresh = false; return false; }
+            fresh = now > Until || Holder != k;
+            Holder = k; Until = now + 250; Paying = payOut;
+            return true;
+        }
+
+        public void YieldToLever()
+        {
+            if (Holder != null) done.Add(Holder);
+            Holder = null; Until = 0; Paying = false;
+        }
+
+        public bool LetGo(string uid = null)
+        {
+            if (Until == 0) return false;
+            if (uid != null && Holder != null && Holder != Key(uid)) return false;
+            Holder = null; Until = 0; Paying = false;
+            return true;
+        }
+
+        public bool Poll(long now, out bool held)
+        {
+            held = Until > now;
+            if (Until != 0 && !held) { Holder = null; Until = 0; Paying = false; return true; }
+            return false;
+        }
+
+        public void Clear() { done.Clear(); Holder = null; Until = 0; Paying = false; }
     }
 }

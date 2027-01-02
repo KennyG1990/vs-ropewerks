@@ -10,7 +10,9 @@ namespace RopeWerks
     internal sealed class WinchView : IRenderer
     {
         const float Axle = 9 / 16f, Core = 2.2f / 16f, Rim = 5.6f / 16f, Half = 4.4f / 16f;
-        readonly ICoreClientAPI capi; readonly WinchEntity winch; MeshRef drum, crank, coil, lever, screw; readonly Matrixf model = new(), sun = new(); string wound = ""; float looked; bool through; int step = -1; float angle, lean, twist = float.NaN; double shown = double.NaN;
+        readonly ICoreClientAPI capi; readonly WinchEntity winch; MeshRef drum, crank, coil, lever, screw; readonly Matrixf model = new(), sun = new(); string wound = ""; float looked; bool through; int step = -1; float angle, lean, twist = float.NaN;
+
+        internal static float DrumAngle(double length) => (float)((length / (Core + .06f)) % GameMath.TWOPI);
 
         public WinchView(ICoreClientAPI capi, WinchEntity winch)
         {
@@ -54,8 +56,8 @@ namespace RopeWerks
             bool handle = crank != null && !through; var r = winch.Rope; var pos = winch.Pos; bool shadow = stage != EnumRenderStage.Opaque;
             if (!shadow)
             {
-                if (r != null) { Wind(r); if (double.IsNaN(shown)) shown = r.Length; double move = r.Length - shown; shown = r.Length; angle = (angle + (float)(move / (Core + .06f))) % GameMath.TWOPI; }
-                else { shown = double.NaN; if (coil != null) { coil.Dispose(); coil = null; step = -1; } }
+                if (r != null) { Wind(r); angle = DrumAngle(r.Length); }
+                else if (coil != null) { coil.Dispose(); coil = null; step = -1; }
             }
             // The lever goes over within a moment, and so does the screw.
             if (!shadow) { float to = winch.Gear * 34 * GameMath.DEG2RAD, by = winch.Notch * 67.5f * GameMath.DEG2RAD, go = Math.Min(1, dt * 9); lean += (to - lean) * go; twist = float.IsNaN(twist) ? by : twist + (by - twist) * go; }
@@ -72,11 +74,18 @@ namespace RopeWerks
                 return;
             }
             render.GlDisableCullFace(); render.GlToggleBlend(true);
-            var prog = render.PreparedStandardShader(pos.X, pos.Y, pos.Z); prog.Tex2D = capi.BlockTextureAtlas.AtlasTextures[0].TextureId; prog.ModelMatrix = model.Values; prog.ViewMatrix = render.CameraMatrixOriginf; prog.ProjectionMatrix = render.CurrentProjectionMatrix;
-            render.RenderMesh(drum); if (handle) render.RenderMesh(crank); if (coil != null) render.RenderMesh(coil);
-            if (lever != null) { prog.ModelMatrix = Lever().Values; render.RenderMesh(lever); }
-            if (screw != null) { prog.ModelMatrix = Turned().Values; render.RenderMesh(screw); }
-            prog.Stop();
+            try
+            {
+                var prog = render.PreparedStandardShader(pos.X, pos.Y, pos.Z); prog.Tex2D = capi.BlockTextureAtlas.AtlasTextures[0].TextureId; prog.ModelMatrix = model.Values; prog.ViewMatrix = render.CameraMatrixOriginf; prog.ProjectionMatrix = render.CurrentProjectionMatrix;
+                render.RenderMesh(drum); if (handle) render.RenderMesh(crank); if (coil != null) render.RenderMesh(coil);
+                if (lever != null) { prog.ModelMatrix = Lever().Values; render.RenderMesh(lever); }
+                if (screw != null) { prog.ModelMatrix = Turned().Values; render.RenderMesh(screw); }
+                prog.Stop();
+            }
+            finally
+            {
+                render.GlEnableCullFace();
+            }
         }
 
         public void Dispose()

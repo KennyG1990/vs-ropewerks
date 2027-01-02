@@ -455,6 +455,31 @@ namespace RopeWerks
             return !owned;
         }
 
+        /// <summary>Pure ownership decision for breaking an owned ring or anchor aboard a ship.</summary>
+        internal static bool MayBreakOwned(string ownerUid, string actorUid, bool isAdmin, System.Func<string, bool> sameGroup)
+        {
+            if (isAdmin || string.IsNullOrEmpty(ownerUid)) return true;
+            if (string.IsNullOrEmpty(actorUid)) return false;
+            return ownerUid == actorUid || sameGroup?.Invoke(ownerUid) == true;
+        }
+
+        /// <summary>Aboard a ship only the owner of a bolted ring or stowed anchor, their non-public group, or a server admin may break it.</summary>
+        public static bool MayBreakAboard(ICoreAPI api, IWorldAccessor world, BlockPos pos, IPlayer by, bool tell = false)
+        {
+            if (api == null || world?.Side != EnumAppSide.Server || pos == null || by is not IServerPlayer sp) return true;
+            if (!api.ObjectCache.TryGetValue("atlasphysics.api", out var raw) || raw is not IAtlasPhysicsApi atlas) return true;
+            if (!atlas.TryFindAboard(pos, out _, out _)) return true;
+            string owner = world.BlockAccessor.GetBlockEntity(pos) switch
+            {
+                RingEntity r => r.OwnerUid,
+                AnchorEntity a => a.OwnerUid,
+                _ => null
+            };
+            if (MayBreakOwned(owner, sp.PlayerUID, sp.HasPrivilege(Privilege.controlserver), uid => SameGroup(api, sp, uid))) return true;
+            if (tell) sp.SendIngameError("ropewerks-ring-break-not-yours", Lang.GetL(sp.LanguageCode ?? "en", "ropewerks:ring-break-not-yours"));
+            return false;
+        }
+
         /// <summary>
         /// Computes static mass, effective submerged weight (N), and peak ground grip of a load ashore or aboard.
         /// </summary>
@@ -752,6 +777,16 @@ namespace RopeWerks
             return new ItemStack(baseBlock);
         }
 
+        public override void OnBlockBroken(IWorldAccessor world, BlockPos pos, IPlayer byPlayer, float dropQuantityMultiplier = 1f)
+        {
+            if (!WeightOps.MayBreakAboard(api, world, pos, byPlayer, tell: true))
+            {
+                world.BlockAccessor.MarkBlockDirty(pos);
+                return;
+            }
+            base.OnBlockBroken(world, pos, byPlayer, dropQuantityMultiplier);
+        }
+
         public override bool OnBlockInteractStart(IWorldAccessor world, IPlayer byPlayer, BlockSelection blockSel)
         {
             if (RopeSystem.Rests(world.Api) || blockSel?.Position == null) return false;
@@ -915,6 +950,16 @@ namespace RopeWerks
             if (world.BlockAccessor.GetBlockEntity(blockSel.Position) is not AnchorEntity be) return false;
             if (world.Side == EnumAppSide.Server) be.CastOff(byPlayer as IServerPlayer);
             return true;
+        }
+
+        public override void OnBlockBroken(IWorldAccessor world, BlockPos pos, IPlayer byPlayer, float dropQuantityMultiplier = 1f)
+        {
+            if (!WeightOps.MayBreakAboard(api, world, pos, byPlayer, tell: true))
+            {
+                world.BlockAccessor.MarkBlockDirty(pos);
+                return;
+            }
+            base.OnBlockBroken(world, pos, byPlayer, dropQuantityMultiplier);
         }
 
         public override WorldInteraction[] GetPlacedBlockInteractionHelp(IWorldAccessor world, BlockSelection selection, IPlayer forPlayer) =>

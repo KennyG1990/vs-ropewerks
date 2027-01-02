@@ -289,6 +289,27 @@ namespace RopeRobot
                 Check("readied a moment after the knot was made, it is snug and can still be let out by hand", tight < 300 && told == null, $"pulls {tight:0} N, told {told}");
                 Check("tied while the ship was still blocks, it lies over the box once she is a ship", first == 0 && second == 2 && !through, $"{first} bends before, {second} after, {high - 0:0.00} high, inside a block {through}"); bool down = atlas.SetDown(b.Id); Run(1); int third = r.Guides.Count; var again = down ? atlas.Assemble("raft", parts) : b; again.IsAnchored = true; Run(1);
                 Check("set down and readied again, it still lies there with the same bends", down && third == 2 && r.Guides.Count == 2 && Deep(again, r) < .3 && r.Tension < 200, $"set down {down}, {third} bends on land, {r.Guides.Count} aboard, pulls {r.Tension:0} N");
+                Clear(); yield return .05;
+            }
+            // Led under a hull, from one rail to the other: wraps under the keel instead of flipping over deck cargo.
+            double Below(ISubGridBody b, IRope x) { double least = 9; for (double s = 0; s <= x.Length; s += .1) least = Math.Min(least, b.WorldToLocal(x.PointAt(s)).Y); return least; }
+            IRope UnderHull(ISubGridBody b, string name, double coil, out Guest who)
+            {
+                who = new Guest(sapi, name, Coil("flax").Roll(coil)); var g = who;
+                void Tie(int z) { ropes.Tie(g.Player, g.Slot, Top(atlas.LivePos(b.Id, 0, 0, z))); }
+                Vec3d At(double x, double y, double z) => b.LocalToWorld(new Vec3d(x, y, z));
+                Stand(g, At(.5, 1, -2.5)); Tie(-2); var x = InHand(g);
+                Walk(g, At(.5, 0, -3.5)); Walk(g, At(.5, -2.2, -3.0)); Walk(g, At(.5, -2.2, .5)); Walk(g, At(.5, -2.2, 4.0)); Walk(g, At(.5, 0, 4.0)); Walk(g, At(.5, 1, 3.5));
+                Tie(2); return x;
+            }
+            {
+                var b = Raft(6, 3, (0, 1, 0, Box), (0, 2, 0, Box)); b.IsAnchored = true; Run(1); r = UnderHull(b, "keelhauler", 16, out var who); Run(2);
+                Check("a rope led under a hull wraps under the keel instead of over the top", r?.Guides.Count == 4 && r.B.Tie == RopeTie.Body && who.Slot.Empty && Below(b, r) < -.01 && Above(b, r) < 1.3 && Deep(b, r) < .3, $"{r?.Guides.Count} bends, lowest {(r == null ? 0 : Below(b, r)):0.00}, highest {(r == null ? 0 : Above(b, r)):0.00}, deep {(r == null ? 0 : Deep(b, r)):0.00}, told {who.Told.LastOrDefault()}");
+                if (r != null) Do(who, r, RopeAct.CoilUp, true); Check("and coiled up from under the hull, all of it comes back", atlas.Ropes.Count == 0 && Math.Abs(who.Rope - 16) < 1e-6, $"{who.Rope:0.0} blocks, {atlas.Ropes.Count} ropes"); Clear(); yield return .05;
+            }
+            {
+                var b = Raft(6, 3, (0, 1, 0, Box)); b.IsAnchored = true; Run(1); r = UnderHull(b, "shortkeel", 7.0, out var who);
+                Check("too short for the way under the hull is refused without flipping over the top", who.Told.Contains("ropewerks-too-short") && r?.B.Tie == RopeTie.Hand && r.Guides.Count == 0, $"told {who.Told.LastOrDefault()}, end {r?.B.Tie}, {r?.Guides.Count} bends"); Clear();
             }
         }
 
@@ -407,6 +428,21 @@ namespace RopeRobot
                 // The same with the lever on locked: nothing comes out, so the end slips from the hand again, and nothing breaks.
                 Set("ropewerks:winch-south", 8, 6, 0); yield return .1; below = new Guest(sapi, "gatekeeper2" + of, Coil(of).Roll(20)); Stand(below, Mid(gate, x: 1.6, y: 0)); Click(below, gate); chain = Is<WinchEntity>(gate).Rope; Run(.5); double shut = chain.Length; Stand(below, chain.PointAt(0).AddCopy(0, -1.6, 2)); double hardest = 0; int broke = 0; void Broke(IRope x, IRope y) => broke++; atlas.RopeBroke += Broke; for (int i = 0; i < 4; i++) { Do(below, chain, RopeAct.TakeEnd); Run(1, () => hardest = Math.Max(hardest, chain.Tension)); } atlas.RopeBroke -= Broke;
                 Check($"{of}: from a locked winch nothing comes, it says why, and nothing jerks", broke == 0 && hardest < 1000 && atlas.GetRope(chain.Id) is { } all && Math.Abs(all.Full - 20) < 1e-6 && Math.Abs(all.Length - shut) < .001 && all.A.Tie == RopeTie.Loose && below.Told.Contains("ropewerks-winch-slipped"), $"broken {broke}, {shut:0.00} then {chain.Length:0.00} out of {atlas.GetRope(chain.Id)?.Full:0.0}, end {chain.A.Tie}, {hardest:0} N at most, told {below.Told.LastOrDefault()}"); Clear(); ba.SetBlock(0, gate); yield return .1;
+            }
+            // Two players at one winch: clicking the screw does not abort a crank hold, and releasing the lever takes effect cleanly.
+            {
+                var p1 = new Guest(sapi, "cranker", Coil("iron").Roll(20)); var p2 = new Guest(sapi, "brakeman"); Stand(p1, Mid(at, x: 1.5, y: 0)); Stand(p2, Mid(at, x: -1.5, y: 0));
+                W().Set(2); Click(p1, at); var line = W().Rope; atlas.SetRopeLength(line.Id, 6, 20); var weight = Load(line.PointAt(0), "ropewerks:anchor-north"); atlas.TieRope(line.Id, false, TopOf(weight)); Run(2);
+                var wb = ba.GetBlock(at); var selW = Sel(at, BlockFacing.UP, .5, .5, .5); wb.OnBlockInteractStart(sapi.World, p1.Player, selW);
+                Run(1, () => wb.OnBlockInteractStep(1, sapi.World, p1.Player, selW));
+                int notch0 = W().Notch; Click(p2, at, box: BlockWinch.Screw); int notch1 = W().Notch;
+                double lenMid = line.Length; Run(1.5, () => wb.OnBlockInteractStep(2, sapi.World, p1.Player, selW)); bool keptWinding = line.Length < lenMid - .1;
+                Click(p2, at); int gearAfterLever = W().Gear;
+                Run(.5, () => wb.OnBlockInteractStep(3, sapi.World, p1.Player, selW));
+                wb.OnBlockInteractStop(3.5f, sapi.World, p1.Player, selW); int gearAfterRelease = W().Gear;
+                double lenBeforeDrop = line.Length; Run(2); double dropped = line.Length - lenBeforeDrop;
+                Check("two people at one winch: screw does not abort cranking, and the lever release stays open", notch1 == notch0 + 1 && keptWinding && gearAfterLever == -1 && gearAfterRelease == -1 && dropped > .5, $"notch {notch0}->{notch1}, wound {lenMid - line.Length:0.00} ({keptWinding}), gear {gearAfterLever}->{gearAfterRelease}, dropped {dropped:0.00}");
+                Clear(); yield return .05;
             }
             foreach (double w in ShipWinching()) yield return w;
         }
@@ -536,7 +572,21 @@ namespace RopeRobot
               Check("while the owner is away their group casts it off, and whoever runs the server, but not another group", went.SequenceEqual(new[] { false, true, true }), $"another group {went[0]}, their group {went[1]}, who runs the server {went[2]}");
               // Two of the crew without a group have each bolted a ring onto the same chest.
               went.Clear(); foreach (string name in new[] { "owner", "mate", "stranger" }) { b = Raft(4, 3, (3, 1, 0, "game:chest-east"), (3, 2, 0, "ropewerks:ring-up"), (2, 1, 0, "ropewerks:ring-west")); b.IsAnchored = true; yield return .3; ring = atlas.LivePos(b.Id, 3, 2, 0); Is<RingEntity>(ring).OwnerUid = "owner"; Is<RingEntity>(atlas.LivePos(b.Id, 2, 1, 0)).OwnerUid = "mate"; var one = new Guest(sapi, name); Stand(one, b.LocalToWorld(new Vec3d(1.5, 1, 1.5))); blocks = b.BlockCount; Click(one, ring, shift: true); went.Add(b.BlockCount < blocks); Clear(); }
-              Check("with rings of two people on it either of them may cast it off, and a stranger may not", went.SequenceEqual(new[] { true, true, false }), $"the one {went[0]}, the other {went[1]}, a stranger {went[2]}"); }
+              Check("with rings of two people on it either of them may cast it off, and a stranger may not", went.SequenceEqual(new[] { true, true, false }), $"the one {went[0]}, the other {went[1]}, a stranger {went[2]}");
+              // Breaking a ring or anchor aboard: stranger and other group refused, owner's group, owner, and server admin allowed.
+              { b = Raft(4, 3, (3, 1, 0, "game:chest-east"), (3, 2, 0, "ropewerks:ring-up"), (2, 1, 0, "ropewerks:anchor-north")); b.IsAnchored = true; yield return .3;
+                var rPos = atlas.LivePos(b.Id, 3, 2, 0); var aPos = atlas.LivePos(b.Id, 2, 1, 0); Is<RingEntity>(rPos).OwnerUid = "owner"; Is<AnchorEntity>(aPos).OwnerUid = "owner";
+                var badGroup = new Guest(sapi, "crew8") { Groups = new[] { In(8) } }; var goodGroup = new Guest(sapi, "crew7") { Groups = new[] { In(7) } }; var admin = new Guest(sapi, "boss") { Runs = true };
+                ba.BreakBlock(rPos, other.Player); bool strRing = ba.GetBlock(rPos) is BlockRing && other.Told.LastOrDefault() == "ropewerks-ring-break-not-yours";
+                ba.BreakBlock(aPos, other.Player); bool strAnc = ba.GetBlock(aPos) is BlockAnchor && other.Told.LastOrDefault() == "ropewerks-ring-break-not-yours";
+                ba.BreakBlock(rPos, badGroup.Player); bool grpBad = ba.GetBlock(rPos) is BlockRing;
+                ba.BreakBlock(rPos, goodGroup.Player); bool grpOk = ba.GetBlock(rPos).Id == 0;
+                ba.BreakBlock(aPos, owner.Player); bool ownOk = ba.GetBlock(aPos).Id == 0;
+                Clear();
+                b = Raft(4, 3, (3, 1, 0, "game:chest-east"), (3, 2, 0, "ropewerks:ring-up")); b.IsAnchored = true; yield return .3;
+                rPos = atlas.LivePos(b.Id, 3, 2, 0); Is<RingEntity>(rPos).OwnerUid = "owner";
+                ba.BreakBlock(rPos, admin.Player); bool admOk = ba.GetBlock(rPos).Id == 0;
+                Check("aboard, a stranger cannot break somebody's ring or anchor, while their group, owner and admin can", strRing && strAnc && grpBad && grpOk && ownOk && admOk, $"stranger ring kept {strRing}, anchor kept {strAnc}, other group kept {grpBad}, owner group broke {grpOk}, owner broke anchor {ownOk}, admin broke {admOk}"); Clear(); } }
         }
 
         // ------------------------------------------------------------ the hook under a crane
