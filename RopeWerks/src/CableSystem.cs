@@ -155,7 +155,7 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ turning
 
-        void Tick(float dt) { boxes.CameBack(); if (sapi.World.ElapsedMilliseconds >= tidy) { tidy = sapi.World.ElapsedMilliseconds + 2000; boxes.Tidy(lines.Values.SelectMany(r => r.Posts).Where(p => p.Box != null).Select(p => p.Box).ToHashSet()); } foreach (var r in lines.Values.ToList()) Step(r, Math.Min(dt, .5)); }
+        void Tick(float dt) { boxes.CameBack(); if (sapi.World.ElapsedMilliseconds >= tidy) { tidy = sapi.World.ElapsedMilliseconds + 2000; boxes.Tidy(lines.Count > 0 ? lines.Values.SelectMany(r => r.Posts).Where(p => p.Box != null).Select(p => p.Box).ToHashSet() : new HashSet<BlockPos>()); } if (lines.Count == 0) return; foreach (var r in lines.Values.ToList()) Step(r, Math.Min(dt, .5)); }
 
         /// <summary>For checks: lets time go by for one line without waiting for it.</summary>
         public void Step(Cable line, double dt) { if (lines.TryGetValue(line.Id, out var r)) Step(r, dt); }

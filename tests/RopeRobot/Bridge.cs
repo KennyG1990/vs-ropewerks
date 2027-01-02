@@ -67,6 +67,14 @@ namespace RopeRobot
             // And it still finds a rope that somebody else has put on it.
             var late = Is<WinchEntity>(idle[0]); bool before = late.Rope == null; var on = atlas.AddRope(Coil("flax").Spec, RopeEnd.Loose(), RopeEnd.ToWorld(Mid(idle[0]), idle[0]), 1, 9); on.Note = WinchEntity.Mark; Run(.3); bool found = (Guid)HarmonyLib.AccessTools.Field(typeof(WinchEntity), "id").GetValue(late) == on.Id && late.Rope?.Id == on.Id;
             Check("an empty winch costs next to nothing among two hundred ropes, and finds one that is put on it", none < 6 && before && found, $"{none:0.0} microseconds a look, empty before {before}, found {found}");
+            var hinges = Enumerable.Range(0, 10).Select(i => Set("ropewerks:hinge-east", 7, 0, i - 5)).ToList(); yield return .3; foreach (var w in Look(hinges)) yield return w; double hinge = cost;
+            Check("a resting hinge costs next to nothing among two hundred ropes", hinge < 3, $"{hinge:0.0} microseconds a look");
+            for (int i = 0; i < 100; i++) atlas.AddRope(Coil("flax").Spec, RopeEnd.ToWorld(Mid(P(-10, 0, i % 20 - 10)), P(-10, 0, i % 20 - 10)), RopeEnd.ToWorld(Mid(P(-7, 0, i % 20 - 10)), P(-7, 0, i % 20 - 10)), 3.2, 3.2); Run(3);
+            double HandsRound(int looks) { var w = Stopwatch.StartNew(); for (int n = 0; n < looks; n++) hands(.05f); return w.Elapsed.TotalMilliseconds * 1000 / looks; }
+            double PhysRound(int looks) { var w = Stopwatch.StartNew(); for (int n = 0; n < looks; n++) physics(.05f); return w.Elapsed.TotalMilliseconds * 1000 / looks; }
+            for (int i = 0; i < 10; i++) { HandsRound(20); PhysRound(10); yield return .05; }
+            double tickUs = 1e9, physUs = 1e9; for (int i = 0; i < 40; i++) { tickUs = Math.Min(tickUs, HandsRound(10)); physUs = Math.Min(physUs, PhysRound(5)); }
+            Check("RopeSystem.Hands and sleeping rope physics stay fast among three hundred ropes", tickUs < 100 && physUs < 1000, $"Hands {tickUs:0.0} us/tick, Atlas physics {physUs:0.0} us/tick ({atlas.Ropes.Count} ropes)");
         }
 
         // ------------------------------------------------------------ through a restart

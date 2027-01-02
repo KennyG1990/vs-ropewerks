@@ -603,7 +603,7 @@ namespace RopeWerks
             // Everything that is left of the coil flies along.
             Atlas.SetRopeLength(id, rope.Full, rope.Full);
             Atlas.TieRope(id, true, RopeEnd.Loose());
-            if (!Fluke.On(rope) && !HookOps.HasHook(rope, true) && ItemGrapnel.In(by)) { rope.Note = HookOps.AddToken(rope.Note, Fluke.B); UseUp(rope, by); } if (Fluke.On(rope)) { Of(id).By = by.PlayerUID; Of(id).Deaf = .3; }
+            if (!Fluke.On(rope) && !HookOps.HasHook(rope, true) && ItemGrapnel.In(by)) { rope.Note = HookOps.AddToken(rope.Note, Fluke.B); UseUp(rope, by); } if (Fluke.On(rope)) { var t = Of(id); t.By = by.PlayerUID; t.Deaf = .3; t.Skip = 0; t.SkipCell = null; }
             // It flies as fast as whoever throws it moves along, wherever the other end is tied.
             var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d();
             Atlas.ThrowRope(id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z));
@@ -613,8 +613,11 @@ namespace RopeWerks
 
         // ------------------------------------------------------------ ropes in somebody's hand
 
-        /// <summary>All ropes as they were at most a twentieth of a second ago. Asking for them copies the whole list, and every ring would do that for itself.</summary>
-        internal IReadOnlyCollection<IRope> Now { get; private set; } = Array.Empty<IRope>();
+        /// <summary>All ropes as they were at most a twentieth of a second ago. Asking for them copies the whole list, and every ring, winch and hinge would do that for itself.</summary>
+        IReadOnlyCollection<IRope> now;
+        internal IReadOnlyCollection<IRope> Now => now ?? (Atlas?.Ropes ?? Array.Empty<IRope>());
+        int pruneTick;
+        readonly List<Guid> deadThrown = new();
 
         /// <summary>The end that somebody led away from a winch falls: the winch is gone, or the rope is cut between them.</summary>
         internal void Falls(IRope r)
@@ -626,12 +629,22 @@ namespace RopeWerks
         void Hands(float dt)
         {
             Draw(dt);
-            if (apart.Count > 0) apart.RemoveWhere(id => Atlas.GetRope(id) == null); if (thrown.Count > 0) foreach (var id in thrown.Keys.Where(id => Atlas.GetRope(id) == null).ToList()) thrown.Remove(id);
-            Now = Atlas.Ropes;
-            foreach (var r in Now)
+            if (++pruneTick >= 40)
+            {
+                pruneTick = 0;
+                if (apart.Count > 0) apart.RemoveWhere(id => Atlas.GetRope(id) == null);
+                if (thrown.Count > 0)
+                {
+                    deadThrown.Clear();
+                    foreach (var id in thrown.Keys) if (Atlas.GetRope(id) == null) deadThrown.Add(id);
+                    foreach (var id in deadThrown) thrown.Remove(id);
+                }
+            }
+            now = Atlas.Ropes;
+            foreach (var r in now)
             {
                 Joined(r); if (!string.IsNullOrEmpty(r.Note)) { Unlash(r); if (Fluke.On(r)) Flukes(r, dt); }
-                if (OnWinch(r) && r.A.Tie == RopeTie.Hand)
+                if (r.A.Tie == RopeTie.Hand && OnWinch(r))
                 {
                     var holder = (sapi.World.GetEntityById(r.A.EntityId) as EntityPlayer)?.Player as IServerPlayer;
                     double wHoldLimit = Pull * 1.6 * RopeEnd.CapstanMultiplier(TotalCapstanTurns(r, false), r.Spec.Chain);
@@ -665,8 +678,8 @@ namespace RopeWerks
                 if (r.Tension < r.EffectiveBreaks * .4 && (strained[r.Id] = strained.GetValueOrDefault(r.Id) + 1) < 3) continue; strained.Remove(r.Id);
                 Atlas.TieRope(r.Id, true, RopeEnd.Loose()); Forget(who, r.Id); Tell(who, "slipped");
             }
-            foreach (var p in sapi.World.AllOnlinePlayers.OfType<IServerPlayer>())
-                if (ItemCoil.RopeOf(p.InventoryManager?.ActiveHotbarSlot?.Itemstack) is { } id && (Atlas.GetRope(id) is not { } r || !InHandOf(r, p))) Forget(p, id);
+            foreach (var raw in sapi.World.AllOnlinePlayers)
+                if (raw is IServerPlayer p && ItemCoil.RopeOf(p.InventoryManager?.ActiveHotbarSlot?.Itemstack) is { } id && (Atlas.GetRope(id) is not { } r || !InHandOf(r, p))) Forget(p, id);
         }
 
         /// <summary>Its end B sits on a winch and stays there. What hands do, they do to end A.</summary>

@@ -25,7 +25,8 @@ namespace RopeWerks
         /// <summary>It stops short of upright, or it would stay up there when the rope is let go.</summary>
         const double Stop = 80 * GameMath.DEG2RAD;
 
-        IAtlasPhysicsApi atlas; double quiet;
+        IAtlasPhysicsApi atlas; RopeSystem system; double quiet;
+        IReadOnlyCollection<IRope> Ropes => (system ??= Api.ModLoader.GetModSystem<RopeSystem>())?.Now ?? atlas.Ropes;
         /// <summary>When true, the hinge stops at level (0 degrees) so a drawbridge in the air carries walkers without a far bank.</summary>
         public bool LevelStop { get; private set; }
 
@@ -114,13 +115,13 @@ namespace RopeWerks
         /// <summary>It is blocks. Does a rope want it up?</summary>
         void Rest()
         {
-            var o = Pos; bool near = false;
-            foreach (var r in atlas.Ropes) if (r.Tension > Tug && (Near(r.A) || Near(r.B))) { near = true; break; }
+            var o = Pos; var ropes = Ropes; if (ropes.Count == 0) return; bool near = false;
+            foreach (var r in ropes) if (r.Tension > Tug && (Near(r.A) || Near(r.B))) { near = true; break; }
             bool Near(RopeEnd e) => e.Tie == RopeTie.World && e.Cell != null && Math.Abs(e.Cell.X - o.X) + Math.Abs(e.Cell.Z - o.Z) <= Longest + Widest && Math.Abs(e.Cell.Y - o.Y) <= High;
             if (!near) return;
             var row = Row(); if (row.Count == 0 || !row[0].Equals(Pos)) return;             // the first of the row speaks for all
             var parts = Swings(row); var set = new HashSet<BlockPos>(parts); if (parts.Count == row.Count || !Held(Api.World.BlockAccessor, row[0], row[^1], Side(Front))) return;
-            if (atlas.Ropes.Any(r => r.Tension > Tug && (Tied(r.A) != Tied(r.B)))) Loosen(parts);
+            foreach (var r in ropes) if (r.Tension > Tug && (Tied(r.A) != Tied(r.B))) { Loosen(parts); return; }
             bool Tied(RopeEnd e) => e.Tie == RopeTie.World && e.Cell != null && set.Contains(e.Cell);
         }
 
@@ -145,7 +146,8 @@ namespace RopeWerks
             if (axle.Struck > 1) { var at = body.LocalToWorld(new Vec3d(Front.X * 6 + .5, .5, Front.Z * 6 + .5)); Api.World.PlaySoundAt(new AssetLocation(axle.Struck > 4 ? "game:sounds/block/largedoor-close" : "game:sounds/block/planks"), at.X, at.Y, at.Z, null, .6f, 48, Math.Min(1, (float)axle.Struck / 8)); axle.Struck = 0; }
             // The wall that held its end is gone.
             if (Api.World.BlockAccessor.GetChunkAtBlockPos(first) != null && Api.World.BlockAccessor.GetChunkAtBlockPos(last) != null && !Held(Api.World.BlockAccessor, first, last, side)) { atlas.RemoveJoint(axle.Id); return; }
-            bool pulled = atlas.Ropes.Any(r => r.Tension > Tug / 2 && (r.A.Tie == RopeTie.Body && r.A.BodyId == body.Id || r.B.Tie == RopeTie.Body && r.B.BodyId == body.Id));
+            bool pulled = false;
+            foreach (var r in Ropes) if (r.Tension > Tug / 2 && (r.A.Tie == RopeTie.Body && r.A.BodyId == body.Id || r.B.Tie == RopeTie.Body && r.B.BodyId == body.Id)) { pulled = true; break; }
             quiet = body.IsSleeping && !pulled && Math.Abs(axle.CurrentAngleRad) < 1e-6 ? quiet + dt : 0; if (quiet < 1) return;
             quiet = 0; var home = Api; var where = body.LocalToWorld(new Vec3d(.5, .5, .5)); if (atlas.SetDown(body.Id)) home.World.PlaySoundAt(new AssetLocation("game:sounds/effect/latch"), where.X, where.Y, where.Z, null, true, 16);
         }

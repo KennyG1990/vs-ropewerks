@@ -523,7 +523,8 @@ namespace RopeWerks
 
             double px = 0, py = 0, pz = 0;
             bool anyTied = false, releasingWinch = false;
-            foreach (var r in atlas.Ropes)
+            var allRopes = api.ModLoader.GetModSystem<RopeSystem>()?.Now ?? atlas.Ropes;
+            foreach (var r in allRopes)
             {
                 var guides = r.Guides;
                 if (guides is { Count: > 0 })

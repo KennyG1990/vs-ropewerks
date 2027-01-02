@@ -39,7 +39,10 @@ namespace RopeRobot
             // A fence along the edge, wherever along it the fluke comes to lie. For feet it is higher than it looks, and the fluke sits on what one sees.
             for (int z = -4; z <= 4; z++) Set("woodenfence-oak-ns-free", 6, 5, z); var fences = new List<string>(); int caught = 0; foreach (double z in new[] { .12, .37, .62, .88 }) { who = Thrower("fence", Mid(P(0, 0, 0), y: 0, z: z), 62); Hand("ThrowGrapnel", who, 1.0); r = InHand(who); Run(4); Haul(who, 25, () => r.A.Tie != RopeTie.Loose || InHand(who) == null); Haul(who, 3, () => false); bool on1 = r.A.Tie == RopeTie.World && r.A.Cell.X == P(6, 0, 0).X && r.A.Cell.Y == P(0, 5, 0).Y; if (on1) caught++; fences.Add($"{z:0.00} {(on1 ? $"holds at {r.A.At.Y - P(0, 5, 0).Y:0.00}" : r.A.Tie.ToString())}"); Clear(); ItemCoilGone(who); } Check("it bites behind a fence wherever it comes to lie there", caught == 4, $"{string.Join(", ", fences)}");
             { var said = new List<string>(); bool all = true; foreach (var (name, q) in new[] { ("block", new Cuboidf(0, 0, 0, 1, 1, 1)), ("fence", new Cuboidf(.375f, 0, 0, .625f, 1.0625f, 1)), ("rail", new Cuboidf(0, 0, 0, .2f, 1, 1)), ("far rail", new Cuboidf(.8f, 0, 0, 1, 1, 1)) }) { var stone = B("rock-granite"); (Block, Cuboidf[]) Look(BlockPos c) => c.X == 0 && c.Y == 0 ? (stone, new[] { q }) : (sapi.World.GetBlock(0), null); int bites = 0, right = 0; for (int i = 0; i < 20; i++) foreach (double askew in new[] { 0, .3 }) { var pull = new Vec3d(-.5, .8, askew).Normalize(); if (!Fluke.Bites(Look, new Vec3d(q.X2 + .05, q.Y2 - .3, (i + .5) / 20), pull, out var at2, out var c2)) continue; bites++; bool P2(double x, double y, double z) => Fluke.Presses(at2, c2, new[] { q }, new Vec3d(x, y, z)); if (P2(-.9, .4, 0) && !P2(0, 1, 0) && !P2(.9, .4, 0) && !P2(0, .3, .95) && !P2(0, .3, -.95)) right++; } all &= bites == 40 && right == 40; said.Add($"{name} {bites} and {right} of 40"); }
-              Check("behind a block, a fence and a rail it bites at every place, holds when pressed in, and not when pulled up, back or along", all, $"bites and holds rightly: {string.Join(", ", said)}"); }
+              Check("behind a block, a fence and a rail it bites at every place, holds when pressed in, and not when pulled up, back or along", all, $"bites and holds rightly: {string.Join(", ", said)}");
+              var stone2 = B("rock-granite"); var fullBox = new[] { new Cuboidf(0, 0, 0, 1, 1, 1) }; (Block, Cuboidf[]) OneBlock(BlockPos c) => c.X == 0 && c.Y == 0 ? (stone2, fullBox) : (sapi.World.GetBlock(0), null);
+              var testPull = new Vec3d(-.5, .8, 0).Normalize(); bool skipsSame = !Fluke.Bites(OneBlock, new Vec3d(1.05, .7, .5), testPull, out _, out _, new BlockPos(0, 0, 0, 0)); bool bitesOther = Fluke.Bites(OneBlock, new Vec3d(1.05, .7, .5), testPull, out _, out var hitOther, new BlockPos(4, 0, 0, 0)) && hitOther.Equals(new BlockPos(0, 0, 0, 0));
+              Check("a skipped cell suppresses re-biting only that cell", skipsSame && bitesOther, $"skips same {skipsSame}, bites other {bitesOther}"); }
             for (int z = -4; z <= 4; z++) ba.SetBlock(0, P(6, 5, z));
 
             // Pulled straight up from above, or from behind, it comes out. Pressed in it holds up to what the edge bears.
@@ -58,6 +61,52 @@ namespace RopeRobot
             // A ship with a rail that drifts past: caught, and hauled in.
             var ship = atlas.CreateBody("boat", Mid(P(8, 1, 0), 0, 0, 0)); for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) { ship.SetBlock(x, 0, z, "game:planks-oak-ud"); if (Math.Abs(x) == 2 || Math.Abs(z) == 2) ship.SetBlock(x, 1, z, "game:planks-oak-ud"); } Run(2); var p0 = ship.Position.Clone(); who = Thrower("boarder", Mid(P(0, 0, 0), y: 0), 45); Hand("ThrowGrapnel", who, .75); r = InHand(who); Run(4); var inIt = r.PointAt(0); var early = r.A.Tie == RopeTie.Body ? r.A.Cell : null; bool OnRail() => r.A.Tie == RopeTie.Body && r.A.BodyId == ship.Id && r.A.Cell.X == -2; took = Haul(who, 25, () => OnRail() || InHand(who) == null); bool hooked = OnRail(); ship.LinearVelocity = new Vec3d(.6, 0, 0); ship.Wake(); Run(1); double ran = ship.Position.X - p0.X; Haul(who, 6, () => InHand(who) == null);
             Check("it catches the near rail of a ship and holds on while she moves", hooked && OnRail(), $"first at {(early == null ? "nothing" : $"{early.X} {early.Y}")}, lay {inIt.X - o.X:0.0} over and {inIt.Y - o.Y:0.0} up, after {took:0.0} s {r.A.Tie}, she drifted {ran:0.00}, hauled to {ship.Position.X - p0.X:0.00}, {ship.Mass:0} kg, {r.Tension:0} N"); Clear();
+            // Deterministic #54 check: hooked on the far rail first, hauling slips off it and still catches the near rail without being globally deaf.
+            ship = atlas.CreateBody("boat", Mid(P(8, 1, 0), 0, 0, 0)); for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) { ship.SetBlock(x, 0, z, "game:planks-oak-ud"); if (Math.Abs(x) == 2 || Math.Abs(z) == 2) ship.SetBlock(x, 1, z, "game:planks-oak-ud"); } Run(2);
+            who = Thrower("slipper", Mid(P(0, 0, 0), y: 0), 45); var farAt = new Vec3d(2 - .04, 2 + .04, .5); var farWorld = ship.LocalToWorld(farAt); var handAt = who.Body.Pos.XYZ.AddCopy(0, 1.1, 0); double dist = farWorld.DistanceTo(handAt);
+            r = atlas.AddRope(Coil("flax").Spec, RopeEnd.ToBody(ship.Id, farAt, new BlockPos(2, 1, 0, 0)), RopeEnd.InHand(who.Body.EntityId), dist + .2, 30, new[] { farWorld, handAt }); r.Note = Fluke.A; who.Slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N"));
+            bool NearRail() => r.A.Tie == RopeTie.Body && r.A.BodyId == ship.Id && r.A.Cell.X == -2; took = Haul(who, 12, () => NearRail() || InHand(who) == null); bool caughtNear = NearRail();
+            Check("slipping off the far rail of a ship still catches the near rail on the way back", caughtNear, $"after {took:0.0} s {r.A.Tie} at {(r.A.Cell == null ? "-" : $"{r.A.Cell.X} {r.A.Cell.Y}")}"); Clear(); ItemCoilGone(who);
+            // Anchored light skiff (<= 1500 kg, !OnGround, IsAnchored) with flax and steel chain: compliance-bounded haul keeps tension below wood breakout.
+            {
+                var notes = new List<string>(); bool okSkiff = true; double woodBears = Fluke.Bears(B("planks-oak-ud"));
+                foreach (string kind in new[] { "flax", "steel" })
+                {
+                    var skiff = atlas.CreateBody("skiff", Mid(P(6, 2, 0), 0, 0, 0)); skiff.SetBlock(0, 0, 0, "game:planks-oak-ud"); skiff.IsAnchored = true; Run(.5);
+                    who = Thrower("anchored-" + kind, Mid(P(0, 0, 0), y: 0), 45, kind); var hookPt = new Vec3d(1 + .04, 1 + .04, .5); var hookW = skiff.LocalToWorld(hookPt); var hAt = who.Body.Pos.XYZ.AddCopy(0, 1.1, 0);
+                    r = atlas.AddRope(Coil(kind).Spec, RopeEnd.ToBody(skiff.Id, hookPt, new BlockPos(0, 0, 0, 0)), RopeEnd.InHand(who.Body.EntityId), hookW.DistanceTo(hAt) + .15, 30, new[] { hookW, hAt }); r.Note = Fluke.A; who.Slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N"));
+                    double peak = 0; for (int i = 0; i < 30; i++) { Hand("HaulGrapnel", who); Run(.1, () => peak = Math.Max(peak, r.Tension)); }
+                    bool held = r.A.Tie == RopeTie.Body && r.A.BodyId == skiff.Id && peak < woodBears;
+                    okSkiff &= held && skiff.Mass <= 1500;
+                    notes.Add($"{kind}: {r.A.Tie}, {skiff.Mass:0} kg, peak {peak:0} N");
+                    Clear(); ItemCoilGone(who);
+                }
+                // Free light skiff floating in water with flax and iron chain: still hauls smoothly closer without tearing out.
+                int waterId = B("water-still-7").Id;
+                for (int x = 1; x <= 9; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= 1; y++)
+                    if (x == 1 || x == 9 || Math.Abs(z) == 2) Set("rock-granite", x, y, z);
+                    else ba.SetBlock(waterId, P(x, y, z), BlockLayersAccess.Fluid);
+                try
+                {
+                    foreach (string kind in new[] { "flax", "iron" })
+                    {
+                        var skiff = atlas.CreateBody("skiff", Mid(P(7, 1, 0), 0, 0, 0)); skiff.SetBlock(0, 0, 0, "game:planks-oak-ud"); Run(1); double x0 = skiff.Position.X;
+                        who = Thrower("float-" + kind, Mid(P(0, 1, 0), y: 0), 45, kind); var hookPt = new Vec3d(1 + .04, 1 + .04, .5); var hookW = skiff.LocalToWorld(hookPt); var hAt = who.Body.Pos.XYZ.AddCopy(0, 1.1, 0);
+                        r = atlas.AddRope(Coil(kind).Spec, RopeEnd.ToBody(skiff.Id, hookPt, new BlockPos(0, 0, 0, 0)), RopeEnd.InHand(who.Body.EntityId), hookW.DistanceTo(hAt) + .15, 30, new[] { hookW, hAt }); r.Note = Fluke.A; who.Slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N"));
+                        double peak = 0; for (int i = 0; i < 50; i++) { Hand("HaulGrapnel", who); Run(.1, () => peak = Math.Max(peak, r.Tension)); }
+                        double moved = x0 - skiff.Position.X; bool held = r.A.Tie == RopeTie.Body && r.A.BodyId == skiff.Id && peak < woodBears && moved > .3;
+                        okSkiff &= held && skiff.Mass <= 1500;
+                        notes.Add($"float-{kind}: {r.A.Tie}, moved {moved:0.00}, peak {peak:0} N");
+                        Clear(); ItemCoilGone(who);
+                    }
+                }
+                finally
+                {
+                    for (int x = 2; x <= 8; x++) for (int z = -1; z <= 1; z++) for (int y = 0; y <= 1; y++) ba.SetBlock(0, P(x, y, z), BlockLayersAccess.Fluid);
+                    Tidy();
+                }
+                Check("a grapnel on an anchored or floating light skiff holds under flax, iron and steel without tearing out", okSkiff, $"{string.Join("; ", notes)}");
+            }
             // Thrown over the same rail with an animal at the other end, it would be a team. The server does not know these throwers, as if they had left: then it holds only where the land is nobody's. What a thrower that it knows may do is the same question as for a knot, and asked in Parts.
             var teams = new List<string>();
             foreach (bool claimed in new[] { false, true })

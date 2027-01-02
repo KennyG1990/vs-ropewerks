@@ -47,7 +47,7 @@ namespace RopeWerks
         /// Whether a fluke at a place holds when the rope pulls that way. It does when something is in the way of it: right behind an edge that it reaches over, or below a branch or a beam that the rope runs over.
         /// On the flat and at a bare face it finds nothing. The same for the world and for a ship, each in its own measure.
         /// </summary>
-        public static bool Bites(System.Func<BlockPos, (Block Block, Cuboidf[] Boxes)> look, Vec3d end, Vec3d pull, out Vec3d at, out BlockPos cell)
+        public static bool Bites(System.Func<BlockPos, (Block Block, Cuboidf[] Boxes)> look, Vec3d end, Vec3d pull, out Vec3d at, out BlockPos cell, BlockPos skip = null)
         {
             at = null; cell = null; double flat = Math.Sqrt(pull.X * pull.X + pull.Z * pull.Z); if (Full(look, end, .06)) return false;          // it has sunk into something and has to come out first
             for (int way = 0; way < 2; way++)
@@ -55,7 +55,7 @@ namespace RopeWerks
                 if (way == 1 && flat < .15) break;
                 foreach (double s in new[] { .12, .25, .4 })
                 {
-                    var p = way == 0 ? end.AddCopy(pull.X * s, pull.Y * s, pull.Z * s) : end.AddCopy(pull.X / flat * s, 0, pull.Z / flat * s); var c = new BlockPos((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z), 0); var (block, boxes) = look(c); if (boxes == null || Bears(block) <= 0) continue;
+                    var p = way == 0 ? end.AddCopy(pull.X * s, pull.Y * s, pull.Z * s) : end.AddCopy(pull.X / flat * s, 0, pull.Z / flat * s); var c = new BlockPos((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z), 0); if (skip != null && c.Equals(skip)) continue; var (block, boxes) = look(c); if (boxes == null || Bears(block) <= 0) continue;
                     foreach (var q in boxes)
                     {
                         const double near = .05; double x1 = c.X + q.X1, x2 = c.X + q.X2, y1 = c.Y + q.Y1, y2 = c.Y + q.Y2, z1 = c.Z + q.Z1, z2 = c.Z + q.Z2; if (p.X < x1 - near || p.X > x2 + near || p.Y < y1 - near || p.Y > y2 + near || p.Z < z1 - near || p.Z > z2 + near) continue;
@@ -75,7 +75,7 @@ namespace RopeWerks
             // Pulled up beside a branch or a beam that the rope runs over: the flukes reach to every side and come up below it.
             if (pull.Y > .5) foreach (var (dx, dz) in new[] { (-Side, 0d), (Side, 0d), (0d, -Side), (0d, Side) }) foreach (double s in new[] { .12, .25, .4 })
             {
-                var p = new Vec3d(end.X + dx, end.Y + s, end.Z + dz); var c = new BlockPos((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z), 0); var (block, boxes) = look(c); if (boxes == null || Bears(block) <= 0) continue;
+                var p = new Vec3d(end.X + dx, end.Y + s, end.Z + dz); var c = new BlockPos((int)Math.Floor(p.X), (int)Math.Floor(p.Y), (int)Math.Floor(p.Z), 0); if (skip != null && c.Equals(skip)) continue; var (block, boxes) = look(c); if (boxes == null || Bears(block) <= 0) continue;
                 foreach (var q in boxes) if (p.X > c.X + q.X1 && p.X < c.X + q.X2 && p.Z > c.Z + q.Z1 && p.Z < c.Z + q.Z2 && p.Y > c.Y + q.Y1 && p.Y < c.Y + q.Y2 && end.Y < c.Y + q.Y1 + .05) { at = new Vec3d(end.X, c.Y + q.Y1 - Off, end.Z); cell = c; return true; }
             }
             return false;
@@ -113,8 +113,8 @@ namespace RopeWerks
     {
         /// <summary>As much rope flies along with a grapnel. The rest of the coil stays in the hand.</summary>
         const double Far = 24;
-        /// <summary>What is known of a grapnel out there: who threw it, how long it finds no hold, and when somebody last hauled at it.</summary>
-        sealed class Thrown { public string By; public double Deaf; public long Hauled = -9999; public Vec3d Was; }
+        /// <summary>What is known of a grapnel out there: who threw it, how long it finds no hold, any single edge it just slipped off, and when somebody last hauled at it.</summary>
+        sealed class Thrown { public string By; public double Deaf, Skip; public Guid SkipBody; public BlockPos SkipCell; public long Hauled = -9999; public Vec3d Was; }
         readonly Dictionary<Guid, Thrown> thrown = new();
         Thrown Of(Guid id) { if (!thrown.TryGetValue(id, out var t)) thrown[id] = t = new Thrown(); return t; }
         IServerPlayer Thrower(IRope r) { long hand = r.A.Tie == RopeTie.Hand ? r.A.EntityId : r.B.Tie == RopeTie.Hand ? r.B.EntityId : 0; if (hand != 0 && (sapi.World.GetEntityById(hand) as EntityPlayer)?.Player is IServerPlayer p) return p; return thrown.TryGetValue(r.Id, out var t) && t.By != null ? sapi.World.PlayerByUid(t.By) as IServerPlayer : null; }
@@ -151,7 +151,7 @@ namespace RopeWerks
             double full = ItemCoil.LengthOf(slot.Itemstack), length = Math.Min(full, Far), v = 15 * how; bool spliced = ItemCoil.IsSpliced(slot.Itemstack); var stand = Atlas.PosInWorld(by.Entity); var look = stand.GetViewVector(); var hand = HandOf(by.Entity);
             if (Atlas.AddRope(coil.SpecOf(slot.Itemstack), RopeEnd.InHand(by.Entity.EntityId), RopeEnd.Loose(), .8, full, new[] { hand, hand.AddCopy(look.X * .8, look.Y * .8, look.Z * .8) }) is not { } r) return;
             if (spliced) r.Note = HookOps.AddToken(HookOps.AddToken(r.Note, HookOps.SpliceAToken), HookOps.SpliceBToken); r.Note = HookOps.AddToken(r.Note, Fluke.B);
-            Atlas.SetRopeLength(r.Id, length, full); var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d(); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3;
+            Atlas.SetRopeLength(r.Id, length, full); var with = Atlas.Aboard(by.Entity) is { } ship ? ship.VelocityAt(stand.XYZ) : new Vec3d(); Atlas.ThrowRope(r.Id, new Vec3d(look.X * v + with.X, look.Y * v + 3 + with.Y, look.Z * v + with.Z)); Turn(r.Id); var t = Of(r.Id); t.By = by.PlayerUID; t.Deaf = .3; t.Skip = 0; t.SkipCell = null;
             slot.Itemstack.Attributes.RemoveAttribute(CableLaying.Way); slot.Itemstack.Attributes.SetString(ItemCoil.Tied, r.Id.ToString("N")); slot.MarkDirty(); UseUp(r, by); Sound("effect/swoosh", stand.XYZ);
         }
 
@@ -163,8 +163,16 @@ namespace RopeWerks
             {
                 if (ItemOf(r) is not { } kind) return; var coil = kind.Roll(r.Full, kind.StrandsOf(r), HookOps.HasSplice(r, false) && HookOps.HasSplice(r, true)); int hooks = (HookOps.HasHook(r, false) ? 1 : 0) + (HookOps.HasHook(r, true) ? 1 : 0); Atlas.RemoveRope(id); slot.Itemstack = coil; slot.MarkDirty(); GiveGrapnel(r, by, by.Entity.Pos.XYZ); HookOps.GiveHooks(sapi.World, Atlas, by, hooks, by.Entity.Pos.XYZ); Sound("effect/latch", by.Entity.Pos.XYZ); return;
             }
+            if (r.A.Tie != RopeTie.Loose)
+            {
+                if (!hauls.TryGetValue(by.PlayerUID, out var haul) || haul.Rope != id || now - haul.At > 500) haul = (id, r.Length, now);
+                hauls[by.PlayerUID] = (id, haul.From, now);
+                if (r.Tension > Pull * 1.1 && r.Length < haul.From - .001) { Atlas.SetRopeLength(id, r.Length + Math.Min(haul.From - r.Length, (r.Tension - Pull) * r.Spec.Stretch * r.Length / r.Spec.Breaks), r.Full); return; }
+            }
             if (r.Tension > Pull * .99) { TooHeavy(by, r, now); return; }
-            double step = r.Tension < 150 ? .25 : .085; if (r.A.Tie == RopeTie.World) step = Math.Min(step, Slack(r) / 4 + (Pull - r.Tension) * r.Spec.Stretch * r.Length / r.Spec.Breaks);
+            double step = r.Tension < 150 ? .25 : .085;
+            if (r.A.Tie is RopeTie.World or RopeTie.Body)
+                step = Math.Min(step, Slack(r) / 4 + (Pull - r.Tension) * r.Spec.Stretch * r.Length / r.Spec.Breaks);
             LetBe(id); Atlas.SetRopeLength(id, Math.Max(.8, r.Length - step), r.Full); if (now / 100 % 5 == 0) Sound("effect/ropestretch", by.Entity.Pos.XYZ, 8);
         }
 
@@ -176,12 +184,16 @@ namespace RopeWerks
             Free(r, false, 2.5); Sound("effect/swoosh", by.Entity.Pos.XYZ, 8);
         }
 
-        void Free(IRope r, bool endB, double deaf) { Of(r.Id).Deaf = deaf; Atlas.TieRope(r.Id, endB, RopeEnd.Loose()); }
+        void Free(IRope r, bool endB, double deaf) { var t = Of(r.Id); t.Deaf = deaf; t.Skip = 0; t.SkipCell = null; Atlas.TieRope(r.Id, endB, RopeEnd.Loose()); }
+        void Slip(IRope r, bool endB, RopeEnd from, double skip) { var t = Of(r.Id); t.Skip = skip; t.SkipBody = from.Tie == RopeTie.Body ? from.BodyId : Guid.Empty; t.SkipCell = from.Cell?.Copy(); Atlas.TieRope(r.Id, endB, RopeEnd.Loose()); }
 
         /// <summary>Asked twenty times a second for every rope with a grapnel on it. As long as it lies still and nothing pulls there is nothing to find out.</summary>
         void Flukes(IRope r, double dt)
         {
-            bool endB = Fluke.Has(r, true); var e = endB ? r.B : r.A; var t = Of(r.Id); if (t.Deaf > 0) { t.Deaf -= dt; return; } if (e.Tie is not (RopeTie.Loose or RopeTie.World or RopeTie.Body)) return;
+            bool endB = Fluke.Has(r, true); var e = endB ? r.B : r.A; var t = Of(r.Id);
+            if (t.Skip > 0) { t.Skip -= dt; if (t.Skip <= 0) { t.Skip = 0; t.SkipCell = null; } }
+            if (t.Deaf > 0) { t.Deaf -= dt; return; }
+            if (e.Tie is not (RopeTie.Loose or RopeTie.World or RopeTie.Body)) return;
             // Where nobody is the ground is not there to be asked, and would look like air.
             if (e.Tie == RopeTie.World && e.Cell != null && sapi.World.BlockAccessor.GetChunkAtBlockPos(e.Cell) == null) return;
             var end = r.PointAt(endB ? r.Length : 0); var was = t.Was ?? end; t.Was = end; double went = end.DistanceTo(was); if (r.Tension < 20 && (e.Tie != RopeTie.Loose || went < .004)) return; var on = r.PointAt(endB ? Math.Max(0, r.Length - .6) : Math.Min(r.Length, .6)); var pull = on - end; double l = pull.Length(); if (l < .05) return; pull = pull * (1 / l);
@@ -190,12 +202,13 @@ namespace RopeWerks
             (Block, Cuboidf[]) World(BlockPos c) { var b = sapi.World.BlockAccessor.GetBlock(c); return (b, Fluke.Seen(sapi.World.BlockAccessor, b, c)); } (Block, Cuboidf[]) Ship(Guid id, BlockPos c) => Atlas.LivePos(id, c.X, c.Y, c.Z) is { } live ? World(live) : (null, null);
             if (e.Tie == RopeTie.Loose)
             {
-                if (Fluke.Bites(World, end, pull, out var at, out var cell))
+                var skipWorld = t.Skip > 0 && t.SkipBody == Guid.Empty ? t.SkipCell : null;
+                if (Fluke.Bites(World, end, pull, out var at, out var cell, skipWorld))
                 {
                     var who = Thrower(r); if (who != null ? !sapi.World.Claims.TryAccess(who, cell, EnumBlockAccessFlags.Use) : sapi.World.Claims.Get(cell) is { Length: > 0 }) { t.Deaf = 1.5; return; }
                     Hold(RopeEnd.ToWorld(at, cell)); return;
                 }
-                foreach (var body in Atlas.GetAllBodies()) if (body.Position.DistanceTo(end) < body.BoundingRadius + 2 && Fluke.Bites(c => Ship(body.Id, c), body.WorldToLocal(end), body.DirectionToLocal(pull), out at, out cell))
+                foreach (var body in Atlas.GetAllBodies()) if (body.Position.DistanceTo(end) < body.BoundingRadius + 2 && Fluke.Bites(c => Ship(body.Id, c), body.WorldToLocal(end), body.DirectionToLocal(pull), out at, out cell, t.Skip > 0 && t.SkipBody == body.Id ? t.SkipCell : null))
                 {
                     // With an animal at the other end that is a team, and a team asks the same whether it is tied or thrown.
                     var to = RopeEnd.ToBody(body.Id, at, cell); if (!MayTeam(Thrower(r), r, to)) { t.Deaf = 1.5; return; }
@@ -205,9 +218,12 @@ namespace RopeWerks
             }
             if (e.Cell == null) return; var here = e.Tie == RopeTie.Body ? Ship(e.BodyId, e.Cell) : World(e.Cell); if (here.Item1 == null) return; var way = e.Tie == RopeTie.Body && Atlas.GetBody(e.BodyId) is { } ship ? ship.DirectionToLocal(pull) : pull;
             // Pressed into the edge it holds. Pulled up or away from it, or too hard for what it is made of, it comes out.
-            if (Fluke.Presses(e.At, e.Cell, here.Item2, way) && r.Tension < Fluke.Bears(here.Item1)) return;
-            Free(r, endB, .7); Sound("effect/ropestretch", end, 24); if (Thrower(r) is { } by) Tell(by, "grapnel-slips");
-            void Hold(RopeEnd to) { Atlas.TieRope(r.Id, endB, to); Sound("effect/latch", end, 32); if (Thrower(r) is { } by && by.ConnectionState == EnumClientState.Playing) sapi.SendIngameDiscovery(by, "ropewerks-grapnel-holds", Lang.GetL(by.LanguageCode, "ropewerks:grapnel-holds")); }
+            bool presses = Fluke.Presses(e.At, e.Cell, here.Item2, way), bears = r.Tension < Fluke.Bears(here.Item1);
+            if (presses && bears) return;
+            // Slipping off an edge because the pull no longer presses into it only suppresses re-biting that edge, while overload breakout keeps a global deaf window.
+            if (!presses && bears) Slip(r, endB, e, .7); else Free(r, endB, .7);
+            Sound("effect/ropestretch", end, 24); if (Thrower(r) is { } by) Tell(by, "grapnel-slips");
+            void Hold(RopeEnd to) { t.Skip = 0; t.SkipCell = null; Atlas.TieRope(r.Id, endB, to); Sound("effect/latch", end, 32); if (Thrower(r) is { } by && by.ConnectionState == EnumClientState.Playing) sapi.SendIngameDiscovery(by, "ropewerks-grapnel-holds", Lang.GetL(by.LanguageCode, "ropewerks:grapnel-holds")); }
         }
     }
 
