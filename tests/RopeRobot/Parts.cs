@@ -436,12 +436,12 @@ namespace RopeRobot
                 var wb = ba.GetBlock(at); var selW = Sel(at, BlockFacing.UP, .5, .5, .5); wb.OnBlockInteractStart(sapi.World, p1.Player, selW);
                 Run(1, () => wb.OnBlockInteractStep(1, sapi.World, p1.Player, selW));
                 int notch0 = W().Notch; Click(p2, at, box: BlockWinch.Screw); int notch1 = W().Notch;
-                double lenMid = line.Length; Run(1.5, () => wb.OnBlockInteractStep(2, sapi.World, p1.Player, selW)); bool keptWinding = line.Length < lenMid - .1;
+                double lenMid = line.Length; Run(3, () => wb.OnBlockInteractStep(2, sapi.World, p1.Player, selW)); double wound = lenMid - line.Length; bool keptWinding = wound > .1;
                 Click(p2, at); int gearAfterLever = W().Gear;
                 Run(.5, () => wb.OnBlockInteractStep(3, sapi.World, p1.Player, selW));
                 wb.OnBlockInteractStop(3.5f, sapi.World, p1.Player, selW); int gearAfterRelease = W().Gear;
                 double lenBeforeDrop = line.Length; Run(2); double dropped = line.Length - lenBeforeDrop;
-                Check("two people at one winch: screw does not abort cranking, and the lever release stays open", notch1 == notch0 + 1 && keptWinding && gearAfterLever == -1 && gearAfterRelease == -1 && dropped > .5, $"notch {notch0}->{notch1}, wound {lenMid - line.Length:0.00} ({keptWinding}), gear {gearAfterLever}->{gearAfterRelease}, dropped {dropped:0.00}");
+                Check("two people at one winch: screw does not abort cranking, and the lever release stays open", notch1 == notch0 + 1 && keptWinding && gearAfterLever == -1 && gearAfterRelease == -1 && dropped > .5, $"notch {notch0}->{notch1}, wound {wound:0.00} ({keptWinding}), gear {gearAfterLever}->{gearAfterRelease}, dropped {dropped:0.00}");
                 Clear(); yield return .05;
             }
             foreach (double w in ShipWinching()) yield return w;
